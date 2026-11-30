@@ -721,16 +721,12 @@ class OfflineEligibilityEngine {
     } else if (qualificationUnknown) {
       status = verify;
       percent = 0.0;
+    } else if (missingDocuments.isNotEmpty) {
+      status = potential;
+      percent = 100.0;
     } else {
-      // 100% Core Qualifications MET!
-      final bool wellEvidenced = mandatoryCount > 0 || rules.length >= 3;
-      if (missingDocuments.isEmpty && wellEvidenced) {
-        status = eligible;
-        percent = 100.0;
-      } else {
-        status = potential;
-        percent = 100.0;
-      }
+      status = eligible;
+      percent = 100.0;
     }
 
     return {

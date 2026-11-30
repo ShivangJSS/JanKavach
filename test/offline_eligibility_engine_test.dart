@@ -10,7 +10,7 @@ void main() {
       engine = OfflineEligibilityEngine();
     });
 
-    test('User (Female, Age 25, State 34) evaluates EXACTLY 87 schemes with 2 Eligible', () {
+    test('User (Female, Age 25, State 34, Rural) evaluates EXACTLY 87 schemes with 3 Eligible (under pure Model 1)', () {
       final beneficiary = {
         'id': 1,
         'name': 'user',
@@ -24,15 +24,16 @@ void main() {
 
       expect(response.success, isTrue);
       expect(response.summary['total_evaluated'], equals(87));
-      expect(response.summary['eligible_count'], equals(2));
-      expect(response.eligibleSchemes.length, equals(2));
+      expect(response.summary['eligible_count'], equals(3));
+      expect(response.eligibleSchemes.length, equals(3));
 
       final matchedIds = response.eligibleSchemes.map((s) => s.schemeId).toSet();
       expect(matchedIds, contains(8));  // Women Helpline Number 181 scheme
       expect(matchedIds, contains(16)); // NALSA Compensation Scheme
+      expect(matchedIds, contains(32)); // MGNREGA Scheme (Single qualification rule: area_type == Rural)
     });
 
-    test('User 1 (Female, Age 25) matches EXACTLY 2 Eligible schemes', () {
+    test('User 1 (Female, Age 25, Rural) matches EXACTLY 3 Eligible schemes', () {
       final beneficiary = {
         'id': 1,
         'name': 'User 1',
@@ -45,12 +46,13 @@ void main() {
       final response = engine.evaluateBeneficiary(beneficiary);
 
       expect(response.success, isTrue);
-      expect(response.eligibleSchemes.length, equals(2));
-      expect(response.summary['eligible_count'], equals(2));
+      expect(response.eligibleSchemes.length, equals(3));
+      expect(response.summary['eligible_count'], equals(3));
 
       final matchedIds = response.eligibleSchemes.map((s) => s.schemeId).toSet();
       expect(matchedIds, contains(8));  // Women Helpline Number 181 scheme
       expect(matchedIds, contains(16)); // NALSA Compensation Scheme
+      expect(matchedIds, contains(32)); // MGNREGA Scheme
 
       final scheme8 = response.eligibleSchemes.firstWhere((s) => s.schemeId == 8);
       expect(scheme8.schemeName, contains('Women Helpline Number 181'));
@@ -271,6 +273,115 @@ void main() {
       expect(resultEligible['eligibility_status'], equals(OfflineEligibilityEngine.eligible));
       expect(resultEligible['missing_documents'], isEmpty);
       expect(resultEligible['match_percent'], equals(100.0));
+    });
+
+    test('Model 1 Parity: 1. One non-mandatory qualification rule, passed, no missing documents -> Eligible, 100%', () {
+      final rules = [
+        const SchemeRuleData(
+          schemeId: 1001,
+          ruleGroup: 1,
+          attributeKey: 'area_type',
+          operator: 'eq',
+          value1: 'Rural',
+          isMandatory: false,
+        ),
+      ];
+      final customEngine = OfflineEligibilityEngine(customRules: rules);
+      final result = customEngine.evaluateScheme({'area_type': 'Rural'}, 1001, rules);
+
+      expect(result['eligibility_status'], equals(OfflineEligibilityEngine.eligible));
+      expect(result['match_percent'], equals(100.0));
+      expect(result['missing_documents'], isEmpty);
+    });
+
+    test('Model 1 Parity: 2. Two non-mandatory qualification rules, passed, no missing documents -> Eligible, 100%', () {
+      final rules = [
+        const SchemeRuleData(
+          schemeId: 1002,
+          ruleGroup: 1,
+          attributeKey: 'gender',
+          operator: 'eq',
+          value1: 'Female',
+          isMandatory: false,
+        ),
+        const SchemeRuleData(
+          schemeId: 1002,
+          ruleGroup: 1,
+          attributeKey: 'area_type',
+          operator: 'eq',
+          value1: 'Rural',
+          isMandatory: false,
+        ),
+      ];
+      final customEngine = OfflineEligibilityEngine(customRules: rules);
+      final result = customEngine.evaluateScheme({'gender': 'Female', 'area_type': 'Rural'}, 1002, rules);
+
+      expect(result['eligibility_status'], equals(OfflineEligibilityEngine.eligible));
+      expect(result['match_percent'], equals(100.0));
+      expect(result['missing_documents'], isEmpty);
+    });
+
+    test('Model 1 Parity: 3. One qualification rule passed, one required document missing -> Potentially Eligible, 100%', () {
+      final rules = [
+        const SchemeRuleData(
+          schemeId: 1003,
+          ruleGroup: 1,
+          attributeKey: 'gender',
+          operator: 'eq',
+          value1: 'Female',
+          isMandatory: true,
+        ),
+        const SchemeRuleData(
+          schemeId: 1003,
+          ruleGroup: 1,
+          attributeKey: 'has_income_certificate',
+          operator: 'eq',
+          value1: '1',
+          isMandatory: true,
+        ),
+      ];
+      final customEngine = OfflineEligibilityEngine(customRules: rules);
+      final result = customEngine.evaluateScheme({'gender': 'Female', 'has_income_certificate': 0}, 1003, rules);
+
+      expect(result['eligibility_status'], equals(OfflineEligibilityEngine.potential));
+      expect(result['match_percent'], equals(100.0));
+      expect(result['missing_documents'], contains('Income Certificate'));
+    });
+
+    test('Model 1 Parity: 4. Qualification failure -> Not Eligible, 0%', () {
+      final rules = [
+        const SchemeRuleData(
+          schemeId: 1004,
+          ruleGroup: 1,
+          attributeKey: 'age',
+          operator: 'gte',
+          value1: '60',
+          isMandatory: false,
+        ),
+      ];
+      final customEngine = OfflineEligibilityEngine(customRules: rules);
+      final result = customEngine.evaluateScheme({'age': 25}, 1004, rules);
+
+      expect(result['eligibility_status'], equals(OfflineEligibilityEngine.notEligible));
+      expect(result['match_percent'], equals(0.0));
+    });
+
+    test('Model 1 Parity: 5. Qualification unknown -> Needs Verification, 0%', () {
+      final rules = [
+        const SchemeRuleData(
+          schemeId: 1005,
+          ruleGroup: 1,
+          attributeKey: 'social_category',
+          operator: 'eq',
+          value1: 'SC',
+          isMandatory: true,
+        ),
+      ];
+      final customEngine = OfflineEligibilityEngine(customRules: rules);
+      final result = customEngine.evaluateScheme({}, 1005, rules);
+
+      expect(result['eligibility_status'], equals(OfflineEligibilityEngine.verify));
+      expect(result['match_percent'], equals(0.0));
     });
   });
 }
