@@ -348,4 +348,122 @@ class BeneficiaryLocalDao {
       debugPrint(item.toString());
     }
   }
+
+  Future<int> saveMember({
+    int? localId,
+    int? serverId,
+    required int beneficiaryId,
+    required String name,
+    String? relation,
+    String? gender,
+    String? dob,
+    int? age,
+    String? educationLevel,
+    String? occupation,
+    bool isDisabled = false,
+    bool isStudent = false,
+    String? remarks,
+    String syncState = 'synced',
+  }) async {
+    final db = await _appDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    final values = <String, Object?>{
+      'server_id': serverId,
+      'beneficiary_id': beneficiaryId,
+      'name': name,
+      'relation': relation,
+      'gender': gender,
+      'dob': dob,
+      'age': age,
+      'education_level': educationLevel,
+      'occupation': occupation,
+      'is_disabled': isDisabled ? 1 : 0,
+      'is_student': isStudent ? 1 : 0,
+      'remarks': remarks,
+      'sync_state': syncState,
+      'updated_at': now,
+    };
+
+    if (localId == null) {
+      if (serverId != null) {
+        final existing = await db.query(
+          'beneficiary_members',
+          columns: ['local_id'],
+          where: 'server_id = ? AND beneficiary_id = ?',
+          whereArgs: [serverId, beneficiaryId],
+          limit: 1,
+        );
+        if (existing.isNotEmpty) {
+          final id = existing.first['local_id'] as int;
+          await db.update('beneficiary_members', values, where: 'local_id = ?', whereArgs: [id]);
+          return id;
+        }
+      }
+
+      values['created_at'] = now;
+      return db.insert('beneficiary_members', values);
+    } else {
+      await db.update('beneficiary_members', values, where: 'local_id = ?', whereArgs: [localId]);
+      return localId;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getMembersByBeneficiary(int beneficiaryId) async {
+    final db = await _appDatabase.database;
+    return db.query(
+      'beneficiary_members',
+      where: 'beneficiary_id = ? AND sync_state != ?',
+      whereArgs: [beneficiaryId, 'pending_delete'],
+      orderBy: 'local_id ASC',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingSyncMembers() async {
+    final db = await _appDatabase.database;
+    return db.query(
+      'beneficiary_members',
+      where: "sync_state IN ('pending_insert', 'pending_update', 'pending_delete')",
+      orderBy: 'local_id ASC',
+    );
+  }
+
+  Future<void> updateMemberSyncStatus(int localId, {required String syncState, int? serverId}) async {
+    final db = await _appDatabase.database;
+    final values = <String, Object?>{
+      'sync_state': syncState,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (serverId != null) {
+      values['server_id'] = serverId;
+    }
+    await db.update('beneficiary_members', values, where: 'local_id = ?', whereArgs: [localId]);
+  }
+
+  Future<void> deleteMemberRecord(int localId, {bool hard = false}) async {
+    final db = await _appDatabase.database;
+    if (hard) {
+      await db.delete('beneficiary_members', where: 'local_id = ?', whereArgs: [localId]);
+    } else {
+      final existing = await db.query(
+        'beneficiary_members',
+        columns: ['local_id', 'server_id'],
+        where: 'local_id = ?',
+        whereArgs: [localId],
+      );
+      if (existing.isNotEmpty && existing.first['server_id'] == null) {
+        await db.delete('beneficiary_members', where: 'local_id = ?', whereArgs: [localId]);
+      } else {
+        await db.update(
+          'beneficiary_members',
+          {
+            'sync_state': 'pending_delete',
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'local_id = ?',
+          whereArgs: [localId],
+        );
+      }
+    }
+  }
 }

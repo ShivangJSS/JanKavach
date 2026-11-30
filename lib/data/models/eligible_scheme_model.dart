@@ -111,6 +111,10 @@ class EligibleSchemeModel {
   final String? sourceUrl;
   final String? sourceWebsite;
   final String? matchedAt;
+  final int memberId;
+  final String? memberName;
+  final bool isChildSpecific;
+  final int missingDocCount;
 
   const EligibleSchemeModel({
     this.matchId,
@@ -138,6 +142,10 @@ class EligibleSchemeModel {
     this.sourceUrl,
     this.sourceWebsite,
     this.matchedAt,
+    this.memberId = 0,
+    this.memberName,
+    this.isChildSpecific = false,
+    this.missingDocCount = 0,
   });
 
   factory EligibleSchemeModel.fromJson(
@@ -233,6 +241,10 @@ class EligibleSchemeModel {
       sourceUrl: _toNullableString(json['source_url'] ?? appMap['source_url']),
       sourceWebsite: _toNullableString(json['source_website'] ?? appMap['source_website']),
       matchedAt: _toNullableString(json['matched_at']),
+      memberId: (json['member_id'] as num?)?.toInt() ?? 0,
+      memberName: _toNullableString(json['member_name']),
+      isChildSpecific: json['is_child_specific'] == true || ((json['member_id'] as num?)?.toInt() ?? 0) > 0,
+      missingDocCount: (json['missing_doc_count'] as num?)?.toInt() ?? documentList.length,
     );
   }
 
@@ -344,6 +356,10 @@ class EligibleSchemeModel {
       'source_url': sourceUrl,
       'source_website': sourceWebsite,
       'matched_at': matchedAt,
+      'member_id': memberId,
+      'member_name': memberName,
+      'is_child_specific': isChildSpecific,
+      'missing_doc_count': missingDocCount,
     };
   }
 }

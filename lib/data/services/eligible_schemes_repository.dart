@@ -1,3 +1,5 @@
+import 'scheme_catalog_sync_service.dart';
+import '../local/beneficiary_local_dao.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -556,8 +558,6 @@ class EligibleSchemesRepository {
         } catch (_) {}
       }
 
-      final rawSchemes = schemesMap.values.toList();
-
       // Retrieve beneficiary demographic profile
       final b = Map<String, dynamic>.from(
         beneficiaryProfile ?? await _getBeneficiaryData(beneficiaryId) ?? {},
@@ -566,10 +566,37 @@ class EligibleSchemesRepository {
         b['id'] = beneficiaryId;
       }
 
-      final engine = OfflineEligibilityEngine();
+      // Load children/members from SQLite if not already present
+      if (!b.containsKey('_children') || (b['_children'] is List && (b['_children'] as List).isEmpty)) {
+        try {
+          final targetBenId = beneficiaryId > 0 ? beneficiaryId : ((b['server_id'] as num?)?.toInt() ?? beneficiaryId.abs());
+          final members = await BeneficiaryLocalDao().getMembersByBeneficiary(targetBenId);
+          if (members.isNotEmpty) {
+            b['members'] = members;
+            final List<Map<String, dynamic>> childList = [];
+            for (final m in members) {
+              final rel = (m['relation'] ?? '').toString().toLowerCase();
+              final age = (m['age'] as num?)?.toInt();
+              if (['son', 'daughter', 'child'].contains(rel) || (age != null && age < 18)) {
+                childList.add(m);
+              }
+            }
+            b['_children'] = childList;
+          }
+        } catch (_) {}
+      }
+
+      // Load active synchronized catalog (with atomic versioning and fallback)
+      final catalog = await SchemeCatalogSyncService().getActiveCatalogOrDefault();
+
+      final engine = OfflineEligibilityEngine(
+        customSchemes: catalog.schemes,
+        customAttributes: catalog.attributes,
+      );
+
       final response = engine.evaluateBeneficiary(
         b,
-        availableSchemes: rawSchemes,
+        availableSchemes: catalog.schemes,
       );
 
       // Save into eligibility cache for offline access

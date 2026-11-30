@@ -14,6 +14,7 @@ class SchemeRuleData {
   final String? description;
   final int sortOrder;
   final bool isActive;
+  final String ruleScope;
 
   const SchemeRuleData({
     required this.schemeId,
@@ -28,6 +29,7 @@ class SchemeRuleData {
     this.description,
     this.sortOrder = 0,
     this.isActive = true,
+    this.ruleScope = 'household',
   });
 }
 
