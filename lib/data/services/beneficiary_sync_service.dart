@@ -6,6 +6,7 @@ import '../models/ beneficiary_model.dart';
 import '../repository/auth_repository.dart';
 import '../repository/beneficiary_repository.dart';
 import 'api_service.dart';
+import 'beneficiary_member_service.dart';
 import 'storage_service.dart';
 
 class BeneficiarySyncService {
@@ -35,6 +36,12 @@ class BeneficiarySyncService {
         if (success) {
           syncedCount++;
         }
+      }
+
+      try {
+        await BeneficiaryMemberService().syncPendingMembers();
+      } catch (e) {
+        debugPrint('Error syncing pending members during registration sync: $e');
       }
 
       return syncedCount;

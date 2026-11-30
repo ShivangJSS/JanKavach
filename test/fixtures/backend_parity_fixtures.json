@@ -1,0 +1,3284 @@
+{
+    "test1": {
+        "profile": {
+            "state_id": 10,
+            "current_state_id": 34,
+            "same_as_permanent_address": 0,
+            "age": 30
+        },
+        "scheme_id": 9001,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "state_id",
+                "operator": "eq",
+                "value1": "10",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Bihar Domicile Required",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9001,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Goa",
+                    "expected": "Goa",
+                    "message": "State is Goa",
+                    "rule": "Bihar Domicile Required",
+                    "is_document": false
+                },
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 2,
+            "passed_qualification_count": 2,
+            "rules_total": 2,
+            "rules_passed": 2,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Goa",
+                    "expected": "Goa",
+                    "message": "State is Goa",
+                    "rule": "Bihar Domicile Required",
+                    "is_document": false
+                },
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because State is Goa, Age is 30. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test2": {
+        "profile": {
+            "state_id": 10,
+            "current_state_id": 34,
+            "same_as_permanent_address": 0,
+            "age": 30
+        },
+        "scheme_id": 9002,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "current_state_id",
+                "operator": "eq",
+                "value1": "34",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "UP Current Residence Required",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9002,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "current_state_id",
+                    "label": "Current Residence State",
+                    "actual": "Uttar Pradesh",
+                    "expected": "Uttar Pradesh",
+                    "message": "Current Residence State is Uttar Pradesh",
+                    "rule": "UP Current Residence Required",
+                    "is_document": false
+                },
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 2,
+            "passed_qualification_count": 2,
+            "rules_total": 2,
+            "rules_passed": 2,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "current_state_id",
+                    "label": "Current Residence State",
+                    "actual": "Uttar Pradesh",
+                    "expected": "Uttar Pradesh",
+                    "message": "Current Residence State is Uttar Pradesh",
+                    "rule": "UP Current Residence Required",
+                    "is_document": false
+                },
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because Current Residence State is Uttar Pradesh, Age is 30. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test3": {
+        "profile": {
+            "state_id": 10,
+            "current_state_id": 34,
+            "same_as_permanent_address": 0,
+            "age": 30
+        },
+        "scheme_id": 9003,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "state_id",
+                "operator": "eq",
+                "value1": "10",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 2,
+                "attribute_key": "current_state_id",
+                "operator": "eq",
+                "value1": "34",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9003,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Goa",
+                    "expected": "Goa",
+                    "message": "State is Goa",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 1,
+            "rules_total": 1,
+            "rules_passed": 1,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Goa",
+                    "expected": "Goa",
+                    "message": "State is Goa",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because State is Goa. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test4": {
+        "profile": {
+            "state_id": 10,
+            "current_state_id": 34,
+            "same_as_permanent_address": 0,
+            "age": 30
+        },
+        "scheme_id": 9004,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Age 18+",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9004,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Age 18+",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 1,
+            "rules_total": 1,
+            "rules_passed": 1,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Age 18+",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because Age is 30. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test5": {
+        "profile": {
+            "state_id": 10,
+            "current_state_id": 34,
+            "aadhaar_address_state_id": 7,
+            "aadhaar_address_verification_status": "Mismatched",
+            "age": 30
+        },
+        "scheme_id": 9001,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "state_id",
+                "operator": "eq",
+                "value1": "10",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Bihar Domicile Required",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9001,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Goa",
+                    "expected": "Goa",
+                    "message": "State is Goa",
+                    "rule": "Bihar Domicile Required",
+                    "is_document": false
+                },
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 2,
+            "passed_qualification_count": 2,
+            "rules_total": 2,
+            "rules_passed": 2,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Goa",
+                    "expected": "Goa",
+                    "message": "State is Goa",
+                    "rule": "Bihar Domicile Required",
+                    "is_document": false
+                },
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "30",
+                    "expected": "18 years or above",
+                    "message": "Age is 30",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because State is Goa, Age is 30. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test6": {
+        "profile": {
+            "age": 25,
+            "address_verification_status": "Pending"
+        },
+        "scheme_id": 9006,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "address_verification_status",
+                "operator": "eq",
+                "value1": "Verified",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Verified Address Proof",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9006,
+            "match_percent": 100,
+            "eligibility_status": "Potentially Eligible",
+            "missing_documents": [
+                "Address Proof / Verification"
+            ],
+            "available_documents": [],
+            "missing_doc_count": 1,
+            "passed": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "25",
+                    "expected": "18 years or above",
+                    "message": "Age is 25",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [
+                {
+                    "attribute": "address_verification_status",
+                    "label": "Address Verification Status",
+                    "actual": "Pending",
+                    "expected": "Verified",
+                    "message": "Address Verification Status is Pending, but the scheme requires Verified",
+                    "rule": "Verified Address Proof",
+                    "mandatory": true,
+                    "is_document": true
+                }
+            ],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 1,
+            "rules_total": 2,
+            "rules_passed": 1,
+            "rules_failed": 1,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "25",
+                    "expected": "18 years or above",
+                    "message": "Age is 25",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [
+                {
+                    "attribute": "address_verification_status",
+                    "label": "Address Verification Status",
+                    "actual": "Pending",
+                    "expected": "Verified",
+                    "message": "Address Verification Status is Pending, but the scheme requires Verified",
+                    "rule": "Verified Address Proof",
+                    "mandatory": true,
+                    "is_document": true
+                }
+            ],
+            "unknown_reasons": [],
+            "reason_text": "Matched because Age is 25. Required document(s) still needed: Address Proof / Verification.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test7": {
+        "profile": {
+            "state_id": 34,
+            "current_state_id": 34,
+            "age": 25
+        },
+        "scheme_id": 9001,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "state_id",
+                "operator": "eq",
+                "value1": "10",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Bihar Domicile Required",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9001,
+            "match_percent": 0,
+            "eligibility_status": "Not Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "25",
+                    "expected": "18 years or above",
+                    "message": "Age is 25",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Uttar Pradesh",
+                    "expected": "Goa",
+                    "message": "State is Uttar Pradesh, but the scheme requires Goa",
+                    "rule": "Bihar Domicile Required",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "unknown": [],
+            "qualification_failed": true,
+            "qualification_unknown": false,
+            "qualification_count": 2,
+            "passed_qualification_count": 1,
+            "rules_total": 2,
+            "rules_passed": 1,
+            "rules_failed": 1,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "25",
+                    "expected": "18 years or above",
+                    "message": "Age is 25",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "actual": "Uttar Pradesh",
+                    "expected": "Goa",
+                    "message": "State is Uttar Pradesh, but the scheme requires Goa",
+                    "rule": "Bihar Domicile Required",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "unknown_reasons": [],
+            "reason_text": "Not eligible because State is Uttar Pradesh but the scheme requires Goa. Other conditions met: Age is 25.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test8": {
+        "profile": {
+            "state_id": null,
+            "age": 25
+        },
+        "scheme_id": 9001,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "state_id",
+                "operator": "eq",
+                "value1": "10",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Bihar Domicile Required",
+                "rule_scope": "household"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "age",
+                "operator": "gte",
+                "value1": "18",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9001,
+            "match_percent": 0,
+            "eligibility_status": "Needs Verification",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "25",
+                    "expected": "18 years or above",
+                    "message": "Age is 25",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "expected": "Goa",
+                    "message": "State has not been recorded for this beneficiary",
+                    "rule": "Bihar Domicile Required",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "qualification_failed": false,
+            "qualification_unknown": true,
+            "qualification_count": 2,
+            "passed_qualification_count": 1,
+            "rules_total": 2,
+            "rules_passed": 1,
+            "rules_failed": 0,
+            "rules_unknown": 1,
+            "passed_reasons": [
+                {
+                    "attribute": "age",
+                    "label": "Age",
+                    "actual": "25",
+                    "expected": "18 years or above",
+                    "message": "Age is 25",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [
+                {
+                    "attribute": "state_id",
+                    "label": "State",
+                    "expected": "Goa",
+                    "message": "State has not been recorded for this beneficiary",
+                    "rule": "Bihar Domicile Required",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "reason_text": "Still to confirm: State. Conditions met so far: Age is 25.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test9": {
+        "profile": {
+            "girl_child_count": 2
+        },
+        "scheme_id": 9009,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "girl_child_count",
+                "operator": "lte",
+                "value1": "2",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Girl child count <= 2",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9009,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "girl_child_count",
+                    "label": "Number of Girl Children",
+                    "actual": "2",
+                    "expected": "2 children or below",
+                    "message": "Number of Girl Children is 2",
+                    "rule": "Girl child count <= 2",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 1,
+            "rules_total": 1,
+            "rules_passed": 1,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "girl_child_count",
+                    "label": "Number of Girl Children",
+                    "actual": "2",
+                    "expected": "2 children or below",
+                    "message": "Number of Girl Children is 2",
+                    "rule": "Girl child count <= 2",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because Number of Girl Children is 2. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test10": {
+        "profile": {
+            "girl_child_count": 3
+        },
+        "scheme_id": 9009,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "girl_child_count",
+                "operator": "lte",
+                "value1": "2",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Girl child count <= 2",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9009,
+            "match_percent": 0,
+            "eligibility_status": "Not Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [],
+            "failed": [
+                {
+                    "attribute": "girl_child_count",
+                    "label": "Number of Girl Children",
+                    "actual": "3",
+                    "expected": "2 children or below",
+                    "message": "Number of Girl Children is 3, but the scheme requires 2 children or below",
+                    "rule": "Girl child count <= 2",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "unknown": [],
+            "qualification_failed": true,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 0,
+            "rules_total": 1,
+            "rules_passed": 0,
+            "rules_failed": 1,
+            "rules_unknown": 0,
+            "passed_reasons": [],
+            "failed_reasons": [
+                {
+                    "attribute": "girl_child_count",
+                    "label": "Number of Girl Children",
+                    "actual": "3",
+                    "expected": "2 children or below",
+                    "message": "Number of Girl Children is 3, but the scheme requires 2 children or below",
+                    "rule": "Girl child count <= 2",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "unknown_reasons": [],
+            "reason_text": "Not eligible because Number of Girl Children is 3 but the scheme requires 2 children or below.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test11": {
+        "profile": {
+            "girl_child_count": 10
+        },
+        "scheme_id": 9009,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "girl_child_count",
+                "operator": "lte",
+                "value1": "2",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Girl child count <= 2",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result": {
+            "scheme_id": 9009,
+            "match_percent": 0,
+            "eligibility_status": "Not Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [],
+            "failed": [
+                {
+                    "attribute": "girl_child_count",
+                    "label": "Number of Girl Children",
+                    "actual": "10",
+                    "expected": "2 children or below",
+                    "message": "Number of Girl Children is 10, but the scheme requires 2 children or below",
+                    "rule": "Girl child count <= 2",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "unknown": [],
+            "qualification_failed": true,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 0,
+            "rules_total": 1,
+            "rules_passed": 0,
+            "rules_failed": 1,
+            "rules_unknown": 0,
+            "passed_reasons": [],
+            "failed_reasons": [
+                {
+                    "attribute": "girl_child_count",
+                    "label": "Number of Girl Children",
+                    "actual": "10",
+                    "expected": "2 children or below",
+                    "message": "Number of Girl Children is 10, but the scheme requires 2 children or below",
+                    "rule": "Girl child count <= 2",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "unknown_reasons": [],
+            "reason_text": "Not eligible because Number of Girl Children is 10 but the scheme requires 2 children or below.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test12": {
+        "profile_zero": {
+            "has_children": 0,
+            "total_children": 0,
+            "girl_child_count": 0
+        },
+        "profile_missing": {
+            "has_children": null,
+            "total_children": null,
+            "girl_child_count": null
+        },
+        "scheme_id": 9012,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "total_children",
+                "operator": "lte",
+                "value1": "2",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "household"
+            }
+        ],
+        "backend_result_zero": {
+            "scheme_id": 9012,
+            "match_percent": 100,
+            "eligibility_status": "Eligible",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [
+                {
+                    "attribute": "total_children",
+                    "label": "Total Children",
+                    "actual": "0",
+                    "expected": "2 or below",
+                    "message": "Total Children is 0",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed": [],
+            "unknown": [],
+            "qualification_failed": false,
+            "qualification_unknown": false,
+            "qualification_count": 1,
+            "passed_qualification_count": 1,
+            "rules_total": 1,
+            "rules_passed": 1,
+            "rules_failed": 0,
+            "rules_unknown": 0,
+            "passed_reasons": [
+                {
+                    "attribute": "total_children",
+                    "label": "Total Children",
+                    "actual": "0",
+                    "expected": "2 or below",
+                    "message": "Total Children is 0",
+                    "rule": "Rule description",
+                    "is_document": false
+                }
+            ],
+            "failed_reasons": [],
+            "unknown_reasons": [],
+            "reason_text": "Matched because Total Children is 0. All qualification criteria and document requirements are met.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        },
+        "backend_result_missing": {
+            "scheme_id": 9012,
+            "match_percent": 0,
+            "eligibility_status": "Needs Verification",
+            "missing_documents": [],
+            "available_documents": [],
+            "missing_doc_count": 0,
+            "passed": [],
+            "failed": [],
+            "unknown": [
+                {
+                    "attribute": "total_children",
+                    "label": "Total Children",
+                    "expected": "2 or below",
+                    "message": "Total Children has not been recorded for this beneficiary",
+                    "rule": "Rule description",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "qualification_failed": false,
+            "qualification_unknown": true,
+            "qualification_count": 1,
+            "passed_qualification_count": 0,
+            "rules_total": 1,
+            "rules_passed": 0,
+            "rules_failed": 0,
+            "rules_unknown": 1,
+            "passed_reasons": [],
+            "failed_reasons": [],
+            "unknown_reasons": [
+                {
+                    "attribute": "total_children",
+                    "label": "Total Children",
+                    "expected": "2 or below",
+                    "message": "Total Children has not been recorded for this beneficiary",
+                    "rule": "Rule description",
+                    "mandatory": true,
+                    "is_document": false
+                }
+            ],
+            "reason_text": "Still to confirm: Total Children.",
+            "member_id": 0,
+            "member_name": null,
+            "is_child_specific": false
+        }
+    },
+    "test13": {
+        "profile": {
+            "has_children": 1,
+            "total_children": 2,
+            "_children": [
+                {
+                    "id": 201,
+                    "name": "Priya",
+                    "gender": "Female",
+                    "age": 8,
+                    "is_student": 1,
+                    "is_disabled": 0
+                },
+                {
+                    "id": 202,
+                    "name": "Rahul",
+                    "gender": "Male",
+                    "age": 10,
+                    "is_student": 1,
+                    "is_disabled": 0
+                }
+            ]
+        },
+        "scheme_id": 9013,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_gender",
+                "operator": "eq",
+                "value1": "Female",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_age",
+                "operator": "between",
+                "value1": "6",
+                "value2": "12",
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_is_student",
+                "operator": "eq",
+                "value1": "1",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            }
+        ],
+        "backend_result": [
+            {
+                "scheme_id": 9013,
+                "match_percent": 100,
+                "eligibility_status": "Eligible",
+                "missing_documents": [],
+                "available_documents": [],
+                "missing_doc_count": 0,
+                "passed": [
+                    {
+                        "attribute": "child_gender",
+                        "label": "Child Gender",
+                        "actual": "Female",
+                        "expected": "Female",
+                        "message": "Child Gender is Female",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_age",
+                        "label": "Child Age",
+                        "actual": "8",
+                        "expected": "6 years to 12 years",
+                        "message": "Child Age is 8",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_is_student",
+                        "label": "Child Is Student / Enrolled in School",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Is Student / Enrolled in School is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed": [],
+                "unknown": [],
+                "qualification_failed": false,
+                "qualification_unknown": false,
+                "qualification_count": 3,
+                "passed_qualification_count": 3,
+                "rules_total": 3,
+                "rules_passed": 3,
+                "rules_failed": 0,
+                "rules_unknown": 0,
+                "passed_reasons": [
+                    {
+                        "attribute": "child_gender",
+                        "label": "Child Gender",
+                        "actual": "Female",
+                        "expected": "Female",
+                        "message": "Child Gender is Female",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_age",
+                        "label": "Child Age",
+                        "actual": "8",
+                        "expected": "6 years to 12 years",
+                        "message": "Child Age is 8",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_is_student",
+                        "label": "Child Is Student / Enrolled in School",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Is Student / Enrolled in School is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed_reasons": [],
+                "unknown_reasons": [],
+                "reason_text": "[Child: Priya] Matched because Child Gender is Female, Child Age is 8, Child Is Student / Enrolled in School is Yes. All qualification criteria and document requirements are met.",
+                "member_id": 201,
+                "member_name": "Priya",
+                "is_child_specific": true
+            }
+        ]
+    },
+    "test14": {
+        "profile": {
+            "has_children": 1,
+            "total_children": 2,
+            "_children": [
+                {
+                    "id": 201,
+                    "name": "Priya",
+                    "gender": "Female",
+                    "age": 8,
+                    "is_student": 1,
+                    "is_disabled": 0
+                },
+                {
+                    "id": 202,
+                    "name": "Rahul",
+                    "gender": "Male",
+                    "age": 10,
+                    "is_student": 1,
+                    "is_disabled": 1
+                }
+            ]
+        },
+        "scheme_scholar_id": 9013,
+        "rules_scholar": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_gender",
+                "operator": "eq",
+                "value1": "Female",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_age",
+                "operator": "between",
+                "value1": "6",
+                "value2": "12",
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_is_student",
+                "operator": "eq",
+                "value1": "1",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            }
+        ],
+        "backend_result_scholar": [
+            {
+                "scheme_id": 9013,
+                "match_percent": 100,
+                "eligibility_status": "Eligible",
+                "missing_documents": [],
+                "available_documents": [],
+                "missing_doc_count": 0,
+                "passed": [
+                    {
+                        "attribute": "child_gender",
+                        "label": "Child Gender",
+                        "actual": "Female",
+                        "expected": "Female",
+                        "message": "Child Gender is Female",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_age",
+                        "label": "Child Age",
+                        "actual": "8",
+                        "expected": "6 years to 12 years",
+                        "message": "Child Age is 8",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_is_student",
+                        "label": "Child Is Student / Enrolled in School",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Is Student / Enrolled in School is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed": [],
+                "unknown": [],
+                "qualification_failed": false,
+                "qualification_unknown": false,
+                "qualification_count": 3,
+                "passed_qualification_count": 3,
+                "rules_total": 3,
+                "rules_passed": 3,
+                "rules_failed": 0,
+                "rules_unknown": 0,
+                "passed_reasons": [
+                    {
+                        "attribute": "child_gender",
+                        "label": "Child Gender",
+                        "actual": "Female",
+                        "expected": "Female",
+                        "message": "Child Gender is Female",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_age",
+                        "label": "Child Age",
+                        "actual": "8",
+                        "expected": "6 years to 12 years",
+                        "message": "Child Age is 8",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_is_student",
+                        "label": "Child Is Student / Enrolled in School",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Is Student / Enrolled in School is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed_reasons": [],
+                "unknown_reasons": [],
+                "reason_text": "[Child: Priya] Matched because Child Gender is Female, Child Age is 8, Child Is Student / Enrolled in School is Yes. All qualification criteria and document requirements are met.",
+                "member_id": 201,
+                "member_name": "Priya",
+                "is_child_specific": true
+            }
+        ],
+        "scheme_disab_id": 9014,
+        "rules_disab": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_is_disabled",
+                "operator": "eq",
+                "value1": "1",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            }
+        ],
+        "backend_result_disab": [
+            {
+                "scheme_id": 9014,
+                "match_percent": 100,
+                "eligibility_status": "Eligible",
+                "missing_documents": [],
+                "available_documents": [],
+                "missing_doc_count": 0,
+                "passed": [
+                    {
+                        "attribute": "child_is_disabled",
+                        "label": "Child Has Disability",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Has Disability is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed": [],
+                "unknown": [],
+                "qualification_failed": false,
+                "qualification_unknown": false,
+                "qualification_count": 1,
+                "passed_qualification_count": 1,
+                "rules_total": 1,
+                "rules_passed": 1,
+                "rules_failed": 0,
+                "rules_unknown": 0,
+                "passed_reasons": [
+                    {
+                        "attribute": "child_is_disabled",
+                        "label": "Child Has Disability",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Has Disability is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed_reasons": [],
+                "unknown_reasons": [],
+                "reason_text": "[Child: Rahul] Matched because Child Has Disability is Yes. All qualification criteria and document requirements are met.",
+                "member_id": 202,
+                "member_name": "Rahul",
+                "is_child_specific": true
+            }
+        ]
+    },
+    "test15": {
+        "profile": {
+            "has_children": 1,
+            "_children": [
+                {
+                    "id": 301,
+                    "name": "Aarav",
+                    "gender": "Female",
+                    "dob": "2020-11-30",
+                    "age": null,
+                    "is_student": 1,
+                    "is_disabled": 0
+                }
+            ]
+        },
+        "scheme_id": 9013,
+        "rules": [
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_gender",
+                "operator": "eq",
+                "value1": "Female",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_age",
+                "operator": "between",
+                "value1": "6",
+                "value2": "12",
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            },
+            {
+                "id": 1001,
+                "scheme_id": 9999,
+                "rule_group": 1,
+                "attribute_key": "child_is_student",
+                "operator": "eq",
+                "value1": "1",
+                "value2": null,
+                "value_list": null,
+                "weight": 1,
+                "is_mandatory": 1,
+                "description": "Rule description",
+                "rule_scope": "member"
+            }
+        ],
+        "backend_result": [
+            {
+                "scheme_id": 9013,
+                "match_percent": 100,
+                "eligibility_status": "Eligible",
+                "missing_documents": [],
+                "available_documents": [],
+                "missing_doc_count": 0,
+                "passed": [
+                    {
+                        "attribute": "child_gender",
+                        "label": "Child Gender",
+                        "actual": "Female",
+                        "expected": "Female",
+                        "message": "Child Gender is Female",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_age",
+                        "label": "Child Age",
+                        "actual": "6",
+                        "expected": "6 years to 12 years",
+                        "message": "Child Age is 6",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_is_student",
+                        "label": "Child Is Student / Enrolled in School",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Is Student / Enrolled in School is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed": [],
+                "unknown": [],
+                "qualification_failed": false,
+                "qualification_unknown": false,
+                "qualification_count": 3,
+                "passed_qualification_count": 3,
+                "rules_total": 3,
+                "rules_passed": 3,
+                "rules_failed": 0,
+                "rules_unknown": 0,
+                "passed_reasons": [
+                    {
+                        "attribute": "child_gender",
+                        "label": "Child Gender",
+                        "actual": "Female",
+                        "expected": "Female",
+                        "message": "Child Gender is Female",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_age",
+                        "label": "Child Age",
+                        "actual": "6",
+                        "expected": "6 years to 12 years",
+                        "message": "Child Age is 6",
+                        "rule": "Rule description",
+                        "is_document": false
+                    },
+                    {
+                        "attribute": "child_is_student",
+                        "label": "Child Is Student / Enrolled in School",
+                        "actual": "Yes",
+                        "expected": "Yes",
+                        "message": "Child Is Student / Enrolled in School is Yes",
+                        "rule": "Rule description",
+                        "is_document": false
+                    }
+                ],
+                "failed_reasons": [],
+                "unknown_reasons": [],
+                "reason_text": "[Child: Aarav] Matched because Child Gender is Female, Child Age is 6, Child Is Student / Enrolled in School is Yes. All qualification criteria and document requirements are met.",
+                "member_id": 301,
+                "member_name": "Aarav",
+                "is_child_specific": true
+            }
+        ]
+    },
+    "test16": {
+        "profile": {
+            "girl_child_count": 2,
+            "boy_child_count": 1,
+            "total_children": 3,
+            "_children": [
+                {
+                    "id": 401,
+                    "name": "Priya",
+                    "gender": "Female",
+                    "age": 8
+                }
+            ]
+        },
+        "backend_derived": {
+            "girl_child_count": 2,
+            "boy_child_count": 1,
+            "total_children": 3,
+            "_children": [
+                {
+                    "id": 401,
+                    "name": "Priya",
+                    "gender": "Female",
+                    "age": 8
+                }
+            ],
+            "residence_state_id": [],
+            "_child_discrepancy": true,
+            "_child_discrepancy_details": [
+                "Recorded total children (3) differs from roster profiles (1)",
+                "Recorded girl children (2) differs from roster girls (1)",
+                "Recorded boy children (1) differs from roster boys (0)"
+            ]
+        }
+    },
+    "test17_18": {
+        "beneficiary_id": 1,
+        "profile": {
+            "age": 40,
+            "gender": "Female",
+            "state_id": 36,
+            "district_id": 767,
+            "area_type": "Rural",
+            "annual_income": "94121.00",
+            "family_size": 9,
+            "bpl_status": "Yes",
+            "ration_card_type": "PHH",
+            "has_electricity": 1,
+            "has_toilet": 0,
+            "land_holding": "0.000",
+            "has_aadhaar": 1,
+            "permanent_state_id": 36,
+            "permanent_district_id": 767,
+            "same_as_permanent_address": 0,
+            "current_state_id": null,
+            "current_district_id": null,
+            "residence_state_id": [
+                36
+            ],
+            "bank_aadhaar_linked": 0,
+            "children_under_6": 2,
+            "chronic_illness": 1,
+            "disability_percent": 0,
+            "disability_status": "NONE",
+            "education_level": "NONE",
+            "employment_type": "CASUAL",
+            "existing_benefits": "Ujjwala connection",
+            "farmer_category": "NOT_FARMER",
+            "girl_child_count": 3,
+            "govt_employee": 0,
+            "handloom_weaver": 0,
+            "has_abha": 1,
+            "has_bank_account": 1,
+            "has_caste_certificate": 0,
+            "has_disability_certificate": 0,
+            "has_eshram": 0,
+            "has_health_insurance": 0,
+            "has_income_certificate": 1,
+            "has_job_card": 0,
+            "house_type": "KUTCHA",
+            "income_tax_payer": 0,
+            "is_orphan": 0,
+            "is_student": 0,
+            "lactating_status": 0,
+            "marital_status": "MARRIED",
+            "occupation": "SELF_EMPLOYED",
+            "owns_house": 0,
+            "pregnancy_status": 0,
+            "receives_pension": 0,
+            "religion": "HINDU",
+            "single_woman_household": 0,
+            "social_category": "GEN",
+            "tea_garden_worker": 0,
+            "violence_survivor": 0,
+            "widow_status": 0,
+            "worker_category": "BOCW",
+            "_children": [],
+            "members": [
+                {
+                    "id": 1,
+                    "beneficiary_id": 1,
+                    "name": "Aparna Murmu",
+                    "relation": "Mother",
+                    "gender": "Female",
+                    "dob": null,
+                    "age": 63,
+                    "education_level": "PRIMARY",
+                    "occupation": "AGRI_LABOUR",
+                    "is_disabled": 0,
+                    "is_student": 0,
+                    "remarks": null
+                },
+                {
+                    "id": 2,
+                    "beneficiary_id": 1,
+                    "name": "Nemai Murmu",
+                    "relation": "Father",
+                    "gender": "Male",
+                    "dob": null,
+                    "age": 18,
+                    "education_level": "GRADUATE",
+                    "occupation": "DAILY_WAGE",
+                    "is_disabled": 0,
+                    "is_student": 1,
+                    "remarks": null
+                }
+            ],
+            "senior_citizen": 0,
+            "has_disability": 0,
+            "is_farmer": 0,
+            "is_minority": 0,
+            "has_ration_card": 1,
+            "is_transgender": 0,
+            "_child_discrepancy": true,
+            "_child_discrepancy_details": [
+                "Recorded girl children (3) differs from roster girls (0)"
+            ]
+        },
+        "backend_matches": [
+            {
+                "scheme_id": 8,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Medical Records"
+                ],
+                "missing_doc_count": 1,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": 1
+            },
+            {
+                "scheme_id": 18,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "e-Shram Card"
+                ],
+                "missing_doc_count": 1,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 46,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 1,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 22,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": 2
+            },
+            {
+                "scheme_id": 107,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Residence / Domicile Certificate",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 108,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Medical Records"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 16,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Death Certificate",
+                    "Medical Records",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 21,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 25,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "ABHA (Health ID)"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 65,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Medical Records",
+                    "ABHA (Health ID)"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 112,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "PAN Card",
+                    "Bank Account Details",
+                    "Enterprise / Udyam Registration"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 24,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Ration Card"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 32,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "MGNREGA Job Card"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 37,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "PAN Card",
+                    "Passport Size Photograph",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 42,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Ration Card"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 60,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Address Proof",
+                    "Medical Records",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 103,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 106,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Ration Card"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 120,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 10,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Residence / Domicile Certificate",
+                    "Medical Records",
+                    "Pension Payment Order",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 11,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Medical Records"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 12,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details",
+                    "Medical Records",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 15,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details",
+                    "Medical Records",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 35,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Bank Passbook",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 121,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 122,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Residence / Domicile Certificate",
+                    "Ration Card"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 44,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "Ration Card",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 7,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 102,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Self Declaration"
+                ],
+                "missing_doc_count": 10,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 30,
+                "eligibility_status": "Potentially Eligible",
+                "match_percent": 100,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Address Proof",
+                    "Ration Card",
+                    "Caste Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Electricity Bill",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 12,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 17,
+                "eligibility_status": "Needs Verification",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Medical Records",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 31,
+                "eligibility_status": "Needs Verification",
+                "match_percent": 0,
+                "missing_documents": [],
+                "missing_doc_count": 0,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 40,
+                "eligibility_status": "Needs Verification",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "ABHA (Health ID)"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 38,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "BPL Certificate",
+                    "Income Certificate",
+                    "Bank Passbook"
+                ],
+                "missing_doc_count": 9,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": 1
+            },
+            {
+                "scheme_id": 173,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Bank Account Aadhaar-linked",
+                    "Aadhaar Card",
+                    "Land Records",
+                    "Bank Passbook"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": 1
+            },
+            {
+                "scheme_id": 1,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Address Proof",
+                    "Bank Account Details",
+                    "Medical Records",
+                    "Pregnancy Proof / MCP Card"
+                ],
+                "missing_doc_count": 7,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 2,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Passport Size Photograph",
+                    "Age Proof",
+                    "Caste Certificate",
+                    "Previous Year Marksheet"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 3,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Birth Certificate",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 4,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Birth Certificate",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 5,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Address Proof",
+                    "Income Certificate"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 6,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Age Proof",
+                    "Address Proof",
+                    "Medical Records"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 7,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Medical Records",
+                    "Pension Payment Order",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 9,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 13,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 14,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 19,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 20,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 23,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 26,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Age Proof",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 27,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Ration Card"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 28,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "Weaver ID Card"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 29,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Land Records"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 33,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Disability Certificate",
+                    "MGNREGA Job Card"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 34,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "BPL Certificate",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 36,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Caste Certificate",
+                    "Previous Year Marksheet"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 39,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Voter ID (EPIC)",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Death Certificate",
+                    "Ration Card"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 41,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Residence / Domicile Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Pregnancy Proof / MCP Card"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 43,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "Disability Certificate",
+                    "UDID Card",
+                    "Medical Records"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 45,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Address Proof",
+                    "Bank Passbook"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 47,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 48,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "Bank Account Details",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 49,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Bank Passbook",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 50,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 51,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "Soil Health Card"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 52,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Address Proof",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 53,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Caste Certificate",
+                    "Bank Account Details",
+                    "Disability Certificate",
+                    "Previous Year Marksheet"
+                ],
+                "missing_doc_count": 8,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 54,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Caste Certificate",
+                    "Disability Certificate",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 55,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Income Certificate",
+                    "Caste Certificate",
+                    "Bank Account Details",
+                    "Previous Year Marksheet"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 56,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Death Certificate",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 57,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Death Certificate",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Bank Account Details",
+                    "Medical Records"
+                ],
+                "missing_doc_count": 8,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 58,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Pension Payment Order",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 59,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Death Certificate",
+                    "Address Proof",
+                    "Medical Records",
+                    "Widow Certificate",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 7,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 61,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Pregnancy Proof / MCP Card"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 62,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Medical Records",
+                    "Pregnancy Proof / MCP Card"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 63,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Birth Certificate",
+                    "Pregnancy Proof / MCP Card",
+                    "School / College ID Card"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 64,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "School / College ID Card"
+                ],
+                "missing_doc_count": 2,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 66,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Medical Records",
+                    "ABHA (Health ID)"
+                ],
+                "missing_doc_count": 3,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 67,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Bank Account Details",
+                    "Medical Records",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 68,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Address Proof",
+                    "Pension Payment Order",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 4,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 104,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Caste Certificate",
+                    "Bank Account Details",
+                    "Disability Certificate",
+                    "Previous Year Marksheet",
+                    "Self Declaration"
+                ],
+                "missing_doc_count": 10,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 105,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Bank Account Details",
+                    "Disability Certificate"
+                ],
+                "missing_doc_count": 8,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 109,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Medical Records"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 110,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Ration Card",
+                    "Income Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Previous Year Marksheet",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 10,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 111,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Bank Account Details",
+                    "Fee Receipt"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 113,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Ration Card",
+                    "Caste Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 10,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 114,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Birth Certificate",
+                    "Age Proof",
+                    "Residence / Domicile Certificate",
+                    "Ration Card",
+                    "Bank Passbook",
+                    "Bank Account Details"
+                ],
+                "missing_doc_count": 9,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 115,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Ration Card",
+                    "Income Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Disability Certificate",
+                    "UDID Card",
+                    "Pension Payment Order"
+                ],
+                "missing_doc_count": 10,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 116,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Passport Size Photograph",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Land Records",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 7,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 117,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Voter ID (EPIC)",
+                    "Bank Account Details",
+                    "Land Records",
+                    "FIR / Police Report Copy"
+                ],
+                "missing_doc_count": 5,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 118,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Age Proof",
+                    "Death Certificate",
+                    "Residence / Domicile Certificate",
+                    "Income Certificate",
+                    "Bank Passbook",
+                    "Bank Account Details",
+                    "Disability Certificate",
+                    "UDID Card"
+                ],
+                "missing_doc_count": 10,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 119,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [
+                    "Aadhaar Card",
+                    "Passport Size Photograph",
+                    "Residence / Domicile Certificate",
+                    "Bank Account Details",
+                    "School / College ID Card",
+                    "Bonafide Student Certificate"
+                ],
+                "missing_doc_count": 6,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            },
+            {
+                "scheme_id": 161,
+                "eligibility_status": "Not Eligible",
+                "match_percent": 0,
+                "missing_documents": [],
+                "missing_doc_count": 0,
+                "member_id": 0,
+                "member_name": null,
+                "is_child_specific": false,
+                "priority_id": null
+            }
+        ]
+    }
+}
