@@ -9,14 +9,13 @@ import '../../data/services/whatsapp_share_service.dart';
 import '../../viewModels/Eligible_Schemes_ViewModel.dart';
 import '../followup/beneficiary_followup_screen.dart';
 import '../widgets/app_bottom_navigation_bar.dart';
-import '../../data/models/followup_model.dart';
-import '../../data/repository/followup_repository.dart';
 
 class EligibleSchemesScreen extends StatefulWidget {
   final int beneficiaryId;
   final String beneficiaryName;
   final BeneficiaryModel? beneficiary;
   final Map<String, dynamic>? beneficiaryDetails;
+  final EligibleSchemesViewModel? viewModel;
 
   const EligibleSchemesScreen({
     super.key,
@@ -24,6 +23,7 @@ class EligibleSchemesScreen extends StatefulWidget {
     required this.beneficiaryName,
     this.beneficiary,
     this.beneficiaryDetails,
+    this.viewModel,
   });
 
   @override
@@ -38,7 +38,12 @@ class _EligibleSchemesScreenState
   late final EligibleSchemesViewModel _viewModel;
   bool _isSurveySubmitted = false;
   bool _isPreferencesLoaded = false;
+  bool _isSubmittingApplied = false;
+  bool _editingAppliedSurvey = false;
+  int _handledAppliedSyncVersion = 0;
   final Set<String> _selectedAppliedCodes = {};
+  final Set<String> _serverAppliedCodes = {};
+  final Set<String> _genuineCompletedCodes = {};
 
   Map<String, dynamic> _getBeneficiaryProfile() {
     final Map<String, dynamic> profile = {};
@@ -77,6 +82,9 @@ class _EligibleSchemesScreenState
     if (detailsCode != null && detailsCode.isNotEmpty) {
       return detailsCode;
     }
+    if (_viewModel.syncedBeneficiaryCode != null && _viewModel.syncedBeneficiaryCode!.isNotEmpty) {
+      return _viewModel.syncedBeneficiaryCode;
+    }
     final profile = _getBeneficiaryProfile();
     return profile['beneficiary_code']?.toString();
   }
@@ -84,12 +92,12 @@ class _EligibleSchemesScreenState
   @override
   void initState() {
     super.initState();
-    _viewModel = EligibleSchemesViewModel();
+    _viewModel = widget.viewModel ?? EligibleSchemesViewModel();
     _viewModel.addListener(_onChanged);
 
     _loadAppliedPreferences();
 
-    // Evaluate eligibility for this beneficiary.
+    // Evaluate eligibility and sync authoritative server Already Applied state.
     _viewModel.checkEligibility(
       widget.beneficiaryId,
       beneficiaryProfile: _getBeneficiaryProfile(),
@@ -107,13 +115,22 @@ class _EligibleSchemesScreenState
       benCode,
     )) || codes.isNotEmpty;
 
-    if (mounted) {
-      setState(() {
-        _selectedAppliedCodes.addAll(codes);
-        _isSurveySubmitted = hasCompleted;
-        _isPreferencesLoaded = true;
-      });
+    if (!mounted || _viewModel.didSyncAppliedFromServer) {
+      if (mounted && !_isPreferencesLoaded) {
+        setState(() {
+          _isPreferencesLoaded = true;
+        });
+      }
+      return;
     }
+
+    setState(() {
+      _selectedAppliedCodes
+        ..clear()
+        ..addAll(codes);
+      _isSurveySubmitted = hasCompleted;
+      _isPreferencesLoaded = true;
+    });
   }
 
   Widget _buildSchemesContent() {
@@ -286,7 +303,8 @@ class _EligibleSchemesScreenState
           const SizedBox(height: 10),
 
           ...eligible.map((scheme) {
-            final isChecked = _selectedAppliedCodes.contains(scheme.schemeCode);
+            final isGenuineBenefit = _genuineCompletedCodes.contains(scheme.schemeCode);
+            final isChecked = isGenuineBenefit || _selectedAppliedCodes.contains(scheme.schemeCode);
             final isEligible = scheme.eligibilityStatus.toLowerCase() == 'eligible';
 
             return Card(
@@ -302,15 +320,17 @@ class _EligibleSchemesScreenState
               ),
               child: InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: () {
-                  setState(() {
-                    if (isChecked) {
-                      _selectedAppliedCodes.remove(scheme.schemeCode);
-                    } else {
-                      _selectedAppliedCodes.add(scheme.schemeCode);
-                    }
-                  });
-                },
+                onTap: isGenuineBenefit
+                    ? null
+                    : () {
+                        setState(() {
+                          if (_selectedAppliedCodes.contains(scheme.schemeCode)) {
+                            _selectedAppliedCodes.remove(scheme.schemeCode);
+                          } else {
+                            _selectedAppliedCodes.add(scheme.schemeCode);
+                          }
+                        });
+                      },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                   child: Row(
@@ -322,15 +342,17 @@ class _EligibleSchemesScreenState
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        onChanged: (val) {
-                          setState(() {
-                            if (val == true) {
-                              _selectedAppliedCodes.add(scheme.schemeCode);
-                            } else {
-                              _selectedAppliedCodes.remove(scheme.schemeCode);
-                            }
-                          });
-                        },
+                        onChanged: isGenuineBenefit
+                            ? null
+                            : (val) {
+                                setState(() {
+                                  if (val == true) {
+                                    _selectedAppliedCodes.add(scheme.schemeCode);
+                                  } else {
+                                    _selectedAppliedCodes.remove(scheme.schemeCode);
+                                  }
+                                });
+                              },
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -354,7 +376,27 @@ class _EligibleSchemesScreenState
                               children: [
                                 _statusBadge(scheme.eligibilityStatus, isEligible),
                                 _smallTag(isEligible ? '100% Eligible' : 'Potentially Eligible'),
-                                if (isChecked)
+                                if (isGenuineBenefit)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFD2EBD9),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: const Color(0xFF9DD4B0)),
+                                    ),
+                                    child: const Text(
+                                      'Benefit Received',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF116B3F),
+                                      ),
+                                    ),
+                                  )
+                                else if (isChecked)
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -459,6 +501,7 @@ class _EligibleSchemesScreenState
                   OutlinedButton.icon(
                     onPressed: () {
                       setState(() {
+                        _editingAppliedSurvey = true;
                         _isSurveySubmitted = false;
                       });
                     },
@@ -540,6 +583,7 @@ class _EligibleSchemesScreenState
                     ),
                     onPressed: () {
                       setState(() {
+                        _editingAppliedSurvey = true;
                         _isSurveySubmitted = false;
                       });
                     },
@@ -1002,13 +1046,35 @@ class _EligibleSchemesScreenState
 
 
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_viewModel.appliedSyncVersion != _handledAppliedSyncVersion) {
+      _handledAppliedSyncVersion = _viewModel.appliedSyncVersion;
+      if (_viewModel.didSyncAppliedFromServer) {
+        _selectedAppliedCodes
+          ..clear()
+          ..addAll(_viewModel.syncedAppliedSchemeCodes);
+        _serverAppliedCodes
+          ..clear()
+          ..addAll(_viewModel.syncedAppliedSchemeCodes);
+        _genuineCompletedCodes
+          ..clear()
+          ..addAll(_viewModel.genuineCompletedSchemeCodes);
+        if (!_editingAppliedSurvey) {
+          _isSurveySubmitted =
+              _isSurveySubmitted || _viewModel.isSurveyCompletedFromServer;
+        }
+        _isPreferencesLoaded = true;
+      }
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
     _viewModel.removeListener(_onChanged);
-    _viewModel.dispose();
+    if (widget.viewModel == null) {
+      _viewModel.dispose();
+    }
     super.dispose();
   }
 
@@ -1035,6 +1101,7 @@ class _EligibleSchemesScreenState
             IconButton(
               onPressed: () {
                 setState(() {
+                  _editingAppliedSurvey = true;
                   _isSurveySubmitted = false;
                 });
               },
@@ -1087,58 +1154,57 @@ class _EligibleSchemesScreenState
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton.icon(
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final benCode = _getBeneficiaryCode();
-                      await StorageService.saveAppliedSchemeCodes(
-                        widget.beneficiaryId,
-                        _selectedAppliedCodes,
-                        benCode,
-                      );
+                    onPressed: _isSubmittingApplied
+                        ? null
+                        : () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final benCode = _getBeneficiaryCode();
+                            setState(() {
+                              _isSubmittingApplied = true;
+                            });
 
-                      // Sync applied followups to server in background so server marks status = Complete
-                      if (widget.beneficiaryId > 0 && _selectedAppliedCodes.isNotEmpty) {
-                        for (final code in _selectedAppliedCodes) {
-                          final scheme = _viewModel.eligibleSchemes.cast<EligibleSchemeModel?>().firstWhere(
-                            (s) => s?.schemeCode == code,
-                            orElse: () => null,
-                          );
-                          if (scheme != null && scheme.schemeId != null) {
-                            FollowupRepository().recordFollowup(
-                              RecordFollowupPayload(
+                            try {
+                              final syncRes = await _viewModel.submitAppliedSchemes(
                                 beneficiaryId: widget.beneficiaryId,
-                                schemeId: scheme.schemeId!,
-                                status: 'Complete',
-                                notes: 'Already applied prior to enrollment',
-                                benefitReceivedDate: DateTime.now().toIso8601String().split('T').first,
-                              ),
-                            ).then((_) {
-                              StorageService.markCanonicalFollowupSynced(
-                                benCode != null && benCode.isNotEmpty ? benCode : '${widget.beneficiaryId}',
-                                scheme.schemeCode,
+                                selectedCodes: Set<String>.from(_selectedAppliedCodes),
+                                previousServerAppliedCodes: Set<String>.from(_serverAppliedCodes),
+                                beneficiaryCode: benCode,
                               );
-                            }).catchError((_) {});
-                          }
-                        }
-                      }
 
-                      if (!mounted) return;
-                      setState(() {
-                        _isSurveySubmitted = true;
-                      });
-                      final count = _selectedAppliedCodes.length;
-                      messenger.showSnackBar(
-                        SnackBar(
-                          backgroundColor: green,
-                          content: Text(
-                            count == 0
-                                ? 'Showing all eligible schemes (none marked as applied).'
-                                : '$count scheme(s) marked as already applied and excluded from follow-up.',
-                          ),
-                          duration: const Duration(seconds: 3),
-                        ),
-                      );
-                    },
+                              if (!mounted) return;
+                              setState(() {
+                                _isSubmittingApplied = false;
+                                _editingAppliedSurvey = false;
+                                _isSurveySubmitted = true;
+                                _selectedAppliedCodes
+                                  ..clear()
+                                  ..addAll(syncRes.appliedSchemeCodes);
+                                if (syncRes.syncedFromServer) {
+                                  _serverAppliedCodes
+                                    ..clear()
+                                    ..addAll(syncRes.appliedSchemeCodes);
+                                }
+                              });
+
+                              final count = _selectedAppliedCodes.length;
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  backgroundColor: green,
+                                  content: Text(
+                                    count == 0
+                                        ? 'Showing all eligible schemes (none marked as applied).'
+                                        : '$count scheme(s) marked as already applied and excluded from follow-up.',
+                                  ),
+                                  duration: const Duration(seconds: 3),
+                                ),
+                              );
+                            } catch (e) {
+                              if (!mounted) return;
+                              setState(() {
+                                _isSubmittingApplied = false;
+                              });
+                            }
+                          },
                     icon: const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
                     label: Text(
                       _selectedAppliedCodes.isEmpty
@@ -1187,6 +1253,7 @@ class _EligibleSchemesScreenState
                 onPressed: () =>
                     _viewModel.checkEligibility(
                       widget.beneficiaryId,
+                      beneficiaryProfile: _getBeneficiaryProfile(),
                     ),
                 icon: const Icon(Icons.refresh),
                 label: const Text('Try Again'),

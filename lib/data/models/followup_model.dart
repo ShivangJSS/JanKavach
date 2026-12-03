@@ -1,5 +1,43 @@
 // Data models for the Jan Kavach Mobile Scheme Follow-up Module.
 
+const String kAlreadyAppliedNotes = 'Already applied prior to enrollment';
+const String kAlreadyAppliedClearedNotes = 'Already applied status cleared by coordinator';
+
+/// Shared classification matching backend MobileFollowupService::alreadyAppliedState().
+bool isAlreadyAppliedRecord({
+  required String? status,
+  required String? notes,
+  required num? receivedAmount,
+}) {
+  final st = (status ?? '').trim().toLowerCase();
+  final note = (notes ?? '').trim();
+  final amt = (receivedAmount ?? 0).toDouble();
+  return st == 'complete' && note == kAlreadyAppliedNotes && amt == 0.0;
+}
+
+bool isGenuineBenefitRecord({
+  required String? status,
+  required String? notes,
+  required num? receivedAmount,
+}) {
+  final st = (status ?? '').trim().toLowerCase();
+  if (st != 'complete') return false;
+  return !isAlreadyAppliedRecord(
+    status: status,
+    notes: notes,
+    receivedAmount: receivedAmount,
+  );
+}
+
+bool wasAlreadyAppliedClearedRecord({
+  required String? status,
+  required String? notes,
+}) {
+  final st = (status ?? '').trim().toLowerCase();
+  final note = (notes ?? '').trim().toLowerCase();
+  return st == 'pending' && note.startsWith('already applied status cleared');
+}
+
 class FollowupDashboardData {
   final int totalUsersRegistered;
   final int totalApplied;
@@ -156,6 +194,23 @@ class FollowupRegisterItem {
     this.lastUpdatedBy,
     this.coordinatorId,
   });
+
+  bool get isAlreadyAppliedPrior => isAlreadyAppliedRecord(
+        status: status,
+        notes: notes,
+        receivedAmount: receivedAmount,
+      );
+
+  bool get isGenuineBenefitCompleted => isGenuineBenefitRecord(
+        status: status,
+        notes: notes,
+        receivedAmount: receivedAmount,
+      );
+
+  bool get wasAlreadyAppliedCleared => wasAlreadyAppliedClearedRecord(
+        status: status,
+        notes: notes,
+      );
 
   factory FollowupRegisterItem.fromJson(Map<String, dynamic> json) {
     final b = json['beneficiary'] as Map<String, dynamic>? ?? {};
@@ -339,6 +394,23 @@ class SchemeFollowupDetail {
     this.lastUpdatedBy,
     this.coordinatorId,
   });
+
+  bool get isAlreadyAppliedPrior => isAlreadyAppliedRecord(
+        status: status,
+        notes: notes,
+        receivedAmount: receivedAmount,
+      );
+
+  bool get isGenuineBenefitCompleted => isGenuineBenefitRecord(
+        status: status,
+        notes: notes,
+        receivedAmount: receivedAmount,
+      );
+
+  bool get wasAlreadyAppliedCleared => wasAlreadyAppliedClearedRecord(
+        status: status,
+        notes: notes,
+      );
 
   factory SchemeFollowupDetail.fromJson(Map<String, dynamic> json) {
     final docIssue = json['document_issue'];
