@@ -596,7 +596,7 @@ class StorageService {
       return unsynced.length;
     }
 
-    // Auto-discover legacy applied schemes once
+    // Auto-discover legacy applied schemes once (until replaced by server sync)
     final unsynced = <String>{};
     final allKeys = prefs.getKeys();
     for (final k in allKeys) {
@@ -641,17 +641,185 @@ class StorageService {
     await prefs.setStringList(_unsyncedExcludedFollowupKeysKey, unsynced.toList());
   }
 
+  static const String _appliedBenCodeMapPrefix = 'applied_ben_code_for_';
+
+  static Future<String?> _resolveBeneficiaryCode(
+    SharedPreferences prefs,
+    int beneficiaryId, [
+    String? beneficiaryCode,
+  ]) async {
+    final trimmed = beneficiaryCode?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      await prefs.setString('$_appliedBenCodeMapPrefix$beneficiaryId', trimmed);
+      return trimmed;
+    }
+    final mapped = prefs.getString('$_appliedBenCodeMapPrefix$beneficiaryId')?.trim();
+    return (mapped != null && mapped.isNotEmpty) ? mapped : null;
+  }
+
   static Future<Set<String>> getAppliedSchemeCodes(
     int beneficiaryId, [
     String? beneficiaryCode,
   ]) async {
     final prefs = await SharedPreferences.getInstance();
+    final effectiveCode = await _resolveBeneficiaryCode(prefs, beneficiaryId, beneficiaryCode);
     List<String>? list;
-    if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
-      list = prefs.getStringList(_appliedSchemesKey(beneficiaryId, beneficiaryCode));
+    if (effectiveCode != null) {
+      list = prefs.getStringList(_appliedSchemesKey(beneficiaryId, effectiveCode));
     }
     list ??= prefs.getStringList(_appliedSchemesKey(beneficiaryId));
     return list?.toSet() ?? <String>{};
+  }
+
+  /// Replaces locally cached Already Applied scheme codes with the authoritative
+  /// state fetched from the backend database (never merges with stale local state).
+  static Future<void> replaceAppliedSchemeCodesFromServer(
+    int beneficiaryId,
+    Set<String> serverSchemeCodes, {
+    String? beneficiaryCode,
+    bool? surveyCompletedOverride,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final effectiveCode = await _resolveBeneficiaryCode(prefs, beneficiaryId, beneficiaryCode);
+    final list = serverSchemeCodes.toList();
+
+    final oldCodes = <String>{
+      ...(prefs.getStringList(_appliedSchemesKey(beneficiaryId)) ?? []),
+      if (effectiveCode != null)
+        ...(prefs.getStringList(_appliedSchemesKey(beneficiaryId, effectiveCode)) ?? []),
+    };
+
+    await prefs.setStringList(_appliedSchemesKey(beneficiaryId), list);
+    if (effectiveCode != null) {
+      await prefs.setStringList(
+        _appliedSchemesKey(beneficiaryId, effectiveCode),
+        list,
+      );
+    }
+
+    final existingCompleted = await hasCompletedAppliedSurvey(beneficiaryId, effectiveCode);
+    final completed = surveyCompletedOverride ??
+        (existingCompleted || serverSchemeCodes.isNotEmpty);
+    await prefs.setBool(_appliedSurveyCompletedKey(beneficiaryId), completed);
+    if (effectiveCode != null) {
+      await prefs.setBool(
+        _appliedSurveyCompletedKey(beneficiaryId, effectiveCode),
+        completed,
+      );
+    }
+
+    final globalKeys = (prefs.getStringList(_globalExcludedFollowupKeysKey) ?? []).toSet();
+    final unsynced = (prefs.getStringList(_unsyncedExcludedFollowupKeysKey) ?? []).toSet();
+    final synced = (prefs.getStringList(_syncedExcludedFollowupKeysKey) ?? []).toSet();
+
+    for (final oldCode in oldCodes) {
+      globalKeys.remove('${beneficiaryId}_$oldCode');
+      if (effectiveCode != null) {
+        globalKeys.remove('${effectiveCode}_$oldCode');
+      }
+      unsynced.remove(_canonicalFollowupKey(beneficiaryId, oldCode));
+      if (effectiveCode != null) {
+        unsynced.remove(_canonicalFollowupKey(effectiveCode, oldCode));
+      }
+      if (!serverSchemeCodes.contains(oldCode)) {
+        synced.remove(_canonicalFollowupKey(beneficiaryId, oldCode));
+        if (effectiveCode != null) {
+          synced.remove(_canonicalFollowupKey(effectiveCode, oldCode));
+        }
+      }
+    }
+
+    // Remove any orphaned exclusion or unsynced entries for this beneficiary
+    globalKeys.removeWhere((k) =>
+        k.startsWith('${beneficiaryId}_') ||
+        (effectiveCode != null && k.startsWith('${effectiveCode}_')));
+    unsynced.removeWhere((k) =>
+        k.startsWith('$beneficiaryId:') ||
+        (effectiveCode != null && k.startsWith('$effectiveCode:')));
+
+    for (final newCode in serverSchemeCodes) {
+      globalKeys.add('${beneficiaryId}_$newCode');
+      if (effectiveCode != null) {
+        globalKeys.add('${effectiveCode}_$newCode');
+      }
+      final canonical = _canonicalFollowupKey(
+        effectiveCode ?? beneficiaryId,
+        newCode,
+      );
+      synced.add(canonical);
+    }
+
+    await prefs.setStringList(_globalExcludedFollowupKeysKey, globalKeys.toList());
+    await prefs.setStringList(_unsyncedExcludedFollowupKeysKey, unsynced.toList());
+    await prefs.setStringList(_syncedExcludedFollowupKeysKey, synced.toList());
+  }
+
+  /// Reconciles register rows from GET /followup/register against SharedPreferences
+  /// so schemes added or cleared via Web Admin update local cache accurately.
+  static Future<void> reconcileFollowupRegisterItemsFromServer(
+    List<FollowupRegisterItem> items,
+  ) async {
+    if (items.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+
+    final globalKeys = (prefs.getStringList(_globalExcludedFollowupKeysKey) ?? []).toSet();
+    final unsynced = (prefs.getStringList(_unsyncedExcludedFollowupKeysKey) ?? []).toSet();
+    final synced = (prefs.getStringList(_syncedExcludedFollowupKeysKey) ?? []).toSet();
+
+    final Map<int, Set<String>> perBeneficiaryCodes = {};
+    final Map<int, String?> perBeneficiaryRefCode = {};
+    bool changed = false;
+
+    for (final item in items) {
+      if (item.beneficiaryId <= 0 || item.schemeCode.isEmpty) continue;
+      final bId = item.beneficiaryId;
+      final bCode = await _resolveBeneficiaryCode(prefs, bId, item.beneficiaryCode);
+      perBeneficiaryRefCode[bId] = bCode;
+
+      final codesSet = perBeneficiaryCodes.putIfAbsent(bId, () {
+        final existing = <String>{
+          ...(prefs.getStringList(_appliedSchemesKey(bId)) ?? []),
+          if (bCode != null) ...(prefs.getStringList(_appliedSchemesKey(bId, bCode)) ?? []),
+        };
+        return existing;
+      });
+
+      final cKeyId = _canonicalFollowupKey(bId, item.schemeCode);
+      final cKeyCode = bCode != null ? _canonicalFollowupKey(bCode, item.schemeCode) : null;
+
+      if (item.isAlreadyAppliedPrior) {
+        if (codesSet.add(item.schemeCode)) changed = true;
+        if (globalKeys.add('${bId}_${item.schemeCode}')) changed = true;
+        if (bCode != null && globalKeys.add('${bCode}_${item.schemeCode}')) changed = true;
+        if (unsynced.remove(cKeyId)) changed = true;
+        if (cKeyCode != null && unsynced.remove(cKeyCode)) changed = true;
+        if (synced.add(cKeyCode ?? cKeyId)) changed = true;
+      } else {
+        if (codesSet.remove(item.schemeCode)) changed = true;
+        if (globalKeys.remove('${bId}_${item.schemeCode}')) changed = true;
+        if (bCode != null && globalKeys.remove('${bCode}_${item.schemeCode}')) changed = true;
+        if (unsynced.remove(cKeyId)) changed = true;
+        if (cKeyCode != null && unsynced.remove(cKeyCode)) changed = true;
+        if (synced.remove(cKeyId)) changed = true;
+        if (cKeyCode != null && synced.remove(cKeyCode)) changed = true;
+      }
+    }
+
+    if (!changed) return;
+
+    for (final entry in perBeneficiaryCodes.entries) {
+      final bId = entry.key;
+      final bCode = perBeneficiaryRefCode[bId];
+      final list = entry.value.toList();
+      await prefs.setStringList(_appliedSchemesKey(bId), list);
+      if (bCode != null) {
+        await prefs.setStringList(_appliedSchemesKey(bId, bCode), list);
+      }
+    }
+
+    await prefs.setStringList(_globalExcludedFollowupKeysKey, globalKeys.toList());
+    await prefs.setStringList(_unsyncedExcludedFollowupKeysKey, unsynced.toList());
+    await prefs.setStringList(_syncedExcludedFollowupKeysKey, synced.toList());
   }
 
   static Future<void> saveAppliedSchemeCodes(
@@ -660,23 +828,24 @@ class StorageService {
     String? beneficiaryCode,
   ]) async {
     final prefs = await SharedPreferences.getInstance();
+    final effectiveCode = await _resolveBeneficiaryCode(prefs, beneficiaryId, beneficiaryCode);
     final list = schemeCodes.toList();
 
     // Read previous codes
     final oldCodes = (prefs.getStringList(_appliedSchemesKey(beneficiaryId)) ?? []).toSet();
-    if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
-      oldCodes.addAll(prefs.getStringList(_appliedSchemesKey(beneficiaryId, beneficiaryCode)) ?? []);
+    if (effectiveCode != null) {
+      oldCodes.addAll(prefs.getStringList(_appliedSchemesKey(beneficiaryId, effectiveCode)) ?? []);
     }
 
     await prefs.setStringList(_appliedSchemesKey(beneficiaryId), list);
     await prefs.setBool(_appliedSurveyCompletedKey(beneficiaryId), true);
-    if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
+    if (effectiveCode != null) {
       await prefs.setStringList(
-        _appliedSchemesKey(beneficiaryId, beneficiaryCode),
+        _appliedSchemesKey(beneficiaryId, effectiveCode),
         list,
       );
       await prefs.setBool(
-        _appliedSurveyCompletedKey(beneficiaryId, beneficiaryCode),
+        _appliedSurveyCompletedKey(beneficiaryId, effectiveCode),
         true,
       );
     }
@@ -688,27 +857,28 @@ class StorageService {
 
     for (final oldCode in oldCodes) {
       globalKeys.remove('${beneficiaryId}_$oldCode');
-      if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
-        globalKeys.remove('${beneficiaryCode.trim()}_$oldCode');
+      if (effectiveCode != null) {
+        globalKeys.remove('${effectiveCode}_$oldCode');
       }
-      final cKey = _canonicalFollowupKey(
-        beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty
-            ? beneficiaryCode.trim()
-            : beneficiaryId,
-        oldCode,
-      );
-      unsynced.remove(cKey);
+      unsynced.remove(_canonicalFollowupKey(beneficiaryId, oldCode));
+      if (effectiveCode != null) {
+        unsynced.remove(_canonicalFollowupKey(effectiveCode, oldCode));
+      }
+      if (!schemeCodes.contains(oldCode)) {
+        synced.remove(_canonicalFollowupKey(beneficiaryId, oldCode));
+        if (effectiveCode != null) {
+          synced.remove(_canonicalFollowupKey(effectiveCode, oldCode));
+        }
+      }
     }
 
     for (final newCode in schemeCodes) {
       globalKeys.add('${beneficiaryId}_$newCode');
-      if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
-        globalKeys.add('${beneficiaryCode.trim()}_$newCode');
+      if (effectiveCode != null) {
+        globalKeys.add('${effectiveCode}_$newCode');
       }
       final cKey = _canonicalFollowupKey(
-        beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty
-            ? beneficiaryCode.trim()
-            : beneficiaryId,
+        effectiveCode ?? beneficiaryId,
         newCode,
       );
       if (!synced.contains(cKey)) {
@@ -718,6 +888,7 @@ class StorageService {
 
     await prefs.setStringList(_globalExcludedFollowupKeysKey, globalKeys.toList());
     await prefs.setStringList(_unsyncedExcludedFollowupKeysKey, unsynced.toList());
+    await prefs.setStringList(_syncedExcludedFollowupKeysKey, synced.toList());
   }
 
   static Future<bool> hasCompletedAppliedSurvey(
@@ -725,9 +896,10 @@ class StorageService {
     String? beneficiaryCode,
   ]) async {
     final prefs = await SharedPreferences.getInstance();
-    if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
+    final effectiveCode = await _resolveBeneficiaryCode(prefs, beneficiaryId, beneficiaryCode);
+    if (effectiveCode != null) {
       final codeCompleted = prefs.getBool(
-        _appliedSurveyCompletedKey(beneficiaryId, beneficiaryCode),
+        _appliedSurveyCompletedKey(beneficiaryId, effectiveCode),
       );
       if (codeCompleted != null) return codeCompleted;
     }

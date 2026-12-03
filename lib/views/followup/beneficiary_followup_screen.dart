@@ -49,14 +49,24 @@ class _BeneficiaryFollowupScreenState extends State<BeneficiaryFollowupScreen> {
 
     try {
       final data = await _repository.getBeneficiaryFollowup(widget.beneficiaryId);
-      final applied = await StorageService.getAppliedSchemeCodes(
+      final serverApplied = data.eligibleSchemes
+          .where((s) => s.followup?.isAlreadyAppliedPrior == true && s.schemeCode.trim().isNotEmpty)
+          .map((s) => s.schemeCode.trim())
+          .toSet();
+      final hasCleared = data.eligibleSchemes
+          .any((s) => s.followup?.wasAlreadyAppliedCleared == true);
+
+      await StorageService.replaceAppliedSchemeCodesFromServer(
         widget.beneficiaryId,
-        data.beneficiaryCode,
+        serverApplied,
+        beneficiaryCode: data.beneficiaryCode,
+        surveyCompletedOverride: (serverApplied.isNotEmpty || hasCleared) ? true : null,
       );
+
       if (mounted) {
         setState(() {
           _profile = data;
-          _appliedSchemeCodes = applied;
+          _appliedSchemeCodes = serverApplied;
           _isLoading = false;
         });
       }
