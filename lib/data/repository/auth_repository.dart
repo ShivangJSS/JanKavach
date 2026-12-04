@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import '../models/dashboard_response.dart';
 import '../models/login_request.dart';
 import '../models/login_response.dart';
-import '../models/master_data_download_result.dart';
 import '../services/api_service.dart';
 import '../services/geography_service.dart';
+import '../services/scheme_catalog_sync_service.dart';
 import '../services/storage_service.dart';
 import 'followup_repository.dart';
 
@@ -95,19 +95,14 @@ class AuthRepository {
       debugPrint('Pre-fetching user location during login: $e');
     }
 
-    // Opportunistically download master data in background so offline registration is ready
-    GeographyService().downloadMasterData().catchError((e) {
-      debugPrint('Background master data download on login: $e');
-      return MasterDataDownloadResult(
-        success: false,
-        message: e.toString(),
-        stateCount: 0,
-        districtCount: 0,
-        blockCount: 0,
-        gramPanchayatCount: 0,
-        villageCount: 0,
-        downloadedAt: DateTime.now(),
-      );
+    // Automatically ensure master data and scheme catalog are ready for offline use
+    GeographyService().ensureMasterDataSynchronized().catchError((e) {
+      debugPrint('Background master data sync on login: $e');
+      return null;
+    });
+    SchemeCatalogSyncService().syncCatalog().catchError((e) {
+      debugPrint('Background scheme catalog sync on login: $e');
+      return SchemeCatalogSyncService().getActiveCatalogOrDefault();
     });
 
     return loginResponse;

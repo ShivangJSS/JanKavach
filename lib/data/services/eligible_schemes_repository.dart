@@ -37,22 +37,29 @@ class EligibleSchemesRepository {
   final Dio _dio;
   final AppDatabase _appDatabase;
   final FollowupRepository _followupRepository;
+  final BeneficiaryLocalDao _localDao;
   final bool _allowRemoteCatalogFallback;
 
   EligibleSchemesRepository({
     Dio? dio,
     AppDatabase? appDatabase,
     FollowupRepository? followupRepository,
+    BeneficiaryLocalDao? localDao,
     bool allowRemoteCatalogFallback = true,
   })  : _dio = dio ?? ApiService().dio,
         _appDatabase = appDatabase ?? AppDatabase.instance,
         _followupRepository = followupRepository ?? FollowupRepository(),
+        _localDao = localDao ?? BeneficiaryLocalDao(appDatabase: appDatabase),
         _allowRemoteCatalogFallback = allowRemoteCatalogFallback;
 
   bool _lastResultFromCache = false;
+  bool _lastResultOfflineCalculated = false;
+  bool _lastResultOutdatedFallback = false;
   AppliedSchemesSyncResult? _lastAppliedSyncResult;
 
   bool get lastResultFromCache => _lastResultFromCache;
+  bool get lastResultOfflineCalculated => _lastResultOfflineCalculated;
+  bool get lastResultOutdatedFallback => _lastResultOutdatedFallback;
   AppliedSchemesSyncResult? get lastAppliedSyncResult => _lastAppliedSyncResult;
   Future<Database> get _db => _appDatabase.database;
 
@@ -77,7 +84,7 @@ class EligibleSchemesRepository {
         final db = await _db;
         final rows = await db.query(
           'beneficiary_records',
-          columns: ['server_id', 'record_state'],
+          columns: ['server_id', 'record_state', 'beneficiary_code'],
           where: 'local_id = ?',
           whereArgs: [beneficiaryId.abs()],
           limit: 1,
@@ -86,6 +93,11 @@ class EligibleSchemesRepository {
             rows.first['record_state'] == 'synced' &&
             rows.first['server_id'] != null) {
           effectiveId = (rows.first['server_id'] as num).toInt();
+          await StorageService.migrateAppliedSchemesToServerBeneficiary(
+            localBeneficiaryId: beneficiaryId,
+            serverBeneficiaryId: effectiveId,
+            newBeneficiaryCode: rows.first['beneficiary_code']?.toString(),
+          );
         }
       } catch (_) {}
     }
@@ -186,13 +198,24 @@ class EligibleSchemesRepository {
 
     final benCodeHint = bProfile['beneficiary_code']?.toString();
 
-    // If online succeeded, parse, sync authoritative Already Applied state, and cache safely
+    // If online succeeded, parse, persist local attributes for offline recalculation,
+    // sync authoritative Already Applied state, and cache server response safely
     if (responseData != null) {
       final parsed = _parseResponse(responseData);
       _lastResultFromCache = false;
+      _lastResultOfflineCalculated = false;
+      _lastResultOutdatedFallback = false;
+      await _persistAttributesMap(beneficiaryId, bProfile, source: 'online_check');
+      if (parsed.beneficiary.isNotEmpty) {
+        await _persistAttributesMap(beneficiaryId, parsed.beneficiary, source: 'online_response');
+      }
       await _saveEligibilityCache(beneficiaryId, responseData);
       if (effectiveId != beneficiaryId) {
+        await _persistAttributesMap(effectiveId, bProfile, source: 'online_check');
         await _saveEligibilityCache(effectiveId, responseData);
+      }
+      if (effectiveId > 0) {
+        await syncPendingAlreadyApplied(onlyBeneficiaryId: effectiveId);
       }
       _lastAppliedSyncResult = await syncAppliedStateFromServer(
         beneficiaryId: beneficiaryId,
@@ -211,27 +234,32 @@ class EligibleSchemesRepository {
       beneficiaryCode: benCodeHint,
     );
 
-    // If offline (or online failed), evaluate using local matching engine
-    // ALWAYS evaluate the specific beneficiary profile dynamically!
+    // Offline / network failure: run fresh local eligibility calculation from SQLite first
     final offlineEvaluation = await _evaluateOfflineEligibility(
       beneficiaryId,
       beneficiaryProfile: bProfile,
     );
     if (offlineEvaluation != null) {
       _lastResultFromCache = true;
+      _lastResultOfflineCalculated = true;
+      _lastResultOutdatedFallback = false;
       return offlineEvaluation;
     }
 
-    // Fallback: check offline cache if evaluation could not run
+    // Outdated fallback: ONLY used when fresh local calculation genuinely cannot run
     final cached = await _readEligibilityCache(beneficiaryId);
     if (cached != null && !_isStaleOrIncompleteCache(cached)) {
       _lastResultFromCache = true;
+      _lastResultOfflineCalculated = false;
+      _lastResultOutdatedFallback = true;
       return _parseResponse(cached);
     }
     if (effectiveId > 0) {
       final serverCached = await _readEligibilityCache(effectiveId);
       if (serverCached != null && !_isStaleOrIncompleteCache(serverCached)) {
         _lastResultFromCache = true;
+        _lastResultOfflineCalculated = false;
+        _lastResultOutdatedFallback = true;
         return _parseResponse(serverCached);
       }
     }
@@ -288,7 +316,15 @@ class EligibleSchemesRepository {
     if (responseData != null) {
       final parsed = _parseResponse(responseData);
       _lastResultFromCache = false;
+      _lastResultOfflineCalculated = false;
+      _lastResultOutdatedFallback = false;
+      if (beneficiaryProfile != null) {
+        await _persistAttributesMap(beneficiaryId, beneficiaryProfile, source: 'online_stored');
+      }
       await _saveEligibilityCache(beneficiaryId, responseData);
+      if (beneficiaryId > 0) {
+        await syncPendingAlreadyApplied(onlyBeneficiaryId: beneficiaryId);
+      }
       _lastAppliedSyncResult = await syncAppliedStateFromServer(
         beneficiaryId: beneficiaryId,
         effectiveId: beneficiaryId,
@@ -309,12 +345,16 @@ class EligibleSchemesRepository {
     );
     if (offlineEvaluation != null) {
       _lastResultFromCache = true;
+      _lastResultOfflineCalculated = true;
+      _lastResultOutdatedFallback = false;
       return offlineEvaluation;
     }
 
     final cached = await _readEligibilityCache(beneficiaryId);
     if (cached != null && !_isStaleOrIncompleteCache(cached)) {
       _lastResultFromCache = true;
+      _lastResultOfflineCalculated = false;
+      _lastResultOutdatedFallback = true;
       return _parseResponse(cached);
     }
 
@@ -437,12 +477,36 @@ class EligibleSchemesRepository {
         .difference(safeSelected)
         .difference(genuineCompletedCodes);
 
+    final Map<String, int> codeToSchemeId = {};
+    for (final s in eligibleSchemes) {
+      if (s.schemeCode.isNotEmpty && s.schemeId != null && s.schemeId! > 0) {
+        codeToSchemeId[s.schemeCode] = s.schemeId!;
+      }
+    }
+
+    await StorageService.saveAppliedSchemeCodes(
+      beneficiaryId,
+      safeSelected,
+      beneficiaryCode,
+    );
+    await StorageService.markAppliedSurveyCompleted(
+      beneficiaryId,
+      true,
+      beneficiaryCode,
+    );
+
     if (beneficiaryId <= 0) {
-      await StorageService.saveAppliedSchemeCodes(
-        beneficiaryId,
-        safeSelected,
-        beneficiaryCode,
-      );
+      try {
+        await _localDao.enqueueAlreadyAppliedSync(
+          beneficiaryId: beneficiaryId,
+          schemeCodes: safeSelected,
+          schemeIdMap: codeToSchemeId,
+          beneficiaryCode: beneficiaryCode,
+          surveyCompleted: true,
+        );
+      } catch (e) {
+        debugPrint('Skipped SQLite already-applied queue enqueue: $e');
+      }
       return AppliedSchemesSyncResult(
         syncedFromServer: false,
         appliedSchemeCodes: safeSelected,
@@ -450,13 +514,6 @@ class EligibleSchemesRepository {
         hasServerCleared: false,
         beneficiaryCode: beneficiaryCode,
       );
-    }
-
-    final Map<String, int> codeToSchemeId = {};
-    for (final s in eligibleSchemes) {
-      if (s.schemeCode.isNotEmpty && s.schemeId != null && s.schemeId! > 0) {
-        codeToSchemeId[s.schemeCode] = s.schemeId!;
-      }
     }
 
     final today = DateTime.now().toIso8601String().split('T').first;
@@ -507,12 +564,19 @@ class EligibleSchemesRepository {
         beneficiaryCode: beneficiaryCode,
         surveyCompletedOverride: true,
       );
+      try {
+        await _localDao.markAlreadyAppliedQueueSyncedForBeneficiary(beneficiaryId);
+      } catch (_) {}
     } else {
-      await StorageService.saveAppliedSchemeCodes(
-        beneficiaryId,
-        safeSelected,
-        beneficiaryCode,
-      );
+      try {
+        await _localDao.enqueueAlreadyAppliedSync(
+          beneficiaryId: beneficiaryId,
+          schemeCodes: safeSelected,
+          schemeIdMap: codeToSchemeId,
+          beneficiaryCode: beneficiaryCode,
+          surveyCompleted: true,
+        );
+      } catch (_) {}
     }
 
     return AppliedSchemesSyncResult(
@@ -522,6 +586,181 @@ class EligibleSchemesRepository {
       hasServerCleared: toRemove.isNotEmpty,
       beneficiaryCode: beneficiaryCode,
     );
+  }
+
+  /// Flushes queued offline Already Applied scheme selections to backend after
+  /// beneficiary registration sync or connectivity restoration.
+  /// - Resolves server ID when offline registration has synced
+  /// - Prevents duplicate POSTs if already persisted on server
+  /// - Uses timestamp conflict resolution so newer Web Admin updates are not overwritten
+  Future<int> syncPendingAlreadyApplied({int? onlyBeneficiaryId}) async {
+    List<Map<String, dynamic>> pendingItems = [];
+    try {
+      pendingItems = await _localDao.getPendingAlreadyAppliedQueue(
+        beneficiaryId: onlyBeneficiaryId,
+      );
+    } catch (_) {
+      return 0;
+    }
+
+    if (pendingItems.isEmpty) return 0;
+
+    int syncedCount = 0;
+    final today = DateTime.now().toIso8601String().split('T').first;
+
+    for (final item in pendingItems) {
+      final queueId = (item['id'] as num?)?.toInt();
+      final decoded = item['decoded_payload'] is Map
+          ? Map<String, dynamic>.from(item['decoded_payload'] as Map)
+          : <String, dynamic>{};
+
+      int targetBenId = (decoded['beneficiary_id'] as num?)?.toInt() ??
+          (item['entity_local_id'] as num?)?.toInt() ??
+          0;
+      String? benCode = decoded['beneficiary_code']?.toString();
+      final queuedCodes = (decoded['scheme_codes'] as List? ?? [])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      final rawSchemeIdMap = decoded['scheme_id_map'] is Map
+          ? Map<String, dynamic>.from(decoded['scheme_id_map'] as Map)
+          : <String, dynamic>{};
+      final queuedAt = DateTime.tryParse(decoded['queued_at']?.toString() ?? '');
+
+      if (queueId == null || targetBenId == 0) continue;
+
+      if (targetBenId < 0) {
+        try {
+          final db = await _db;
+          final benRows = await db.query(
+            'beneficiary_records',
+            columns: ['server_id', 'record_state', 'beneficiary_code'],
+            where: 'local_id = ?',
+            whereArgs: [targetBenId.abs()],
+            limit: 1,
+          );
+          if (benRows.isEmpty ||
+              benRows.first['record_state'] != 'synced' ||
+              benRows.first['server_id'] == null) {
+            continue;
+          }
+          final serverId = (benRows.first['server_id'] as num).toInt();
+          final serverCode = benRows.first['beneficiary_code']?.toString();
+          await _localDao.migrateAlreadyAppliedQueue(
+            localBeneficiaryId: targetBenId,
+            serverBeneficiaryId: serverId,
+            beneficiaryCode: serverCode ?? benCode,
+          );
+          await StorageService.migrateAppliedSchemesToServerBeneficiary(
+            localBeneficiaryId: targetBenId,
+            serverBeneficiaryId: serverId,
+            oldBeneficiaryCode: benCode,
+            newBeneficiaryCode: serverCode ?? benCode,
+          );
+          targetBenId = serverId;
+          benCode = serverCode ?? benCode;
+        } catch (_) {
+          continue;
+        }
+      }
+
+      if (targetBenId <= 0) continue;
+
+      try {
+        final serverProfile = await _followupRepository.getBeneficiaryFollowup(targetBenId);
+        final resolvedCode = serverProfile.beneficiaryCode.trim().isNotEmpty
+            ? serverProfile.beneficiaryCode.trim()
+            : benCode;
+
+        bool serverIsNewer = false;
+        final Set<String> alreadyOnServer = {};
+        final Set<String> genuineOnServer = {};
+        final Map<String, int> serverCodeToSchemeId = {};
+
+        for (final s in serverProfile.eligibleSchemes) {
+          final code = s.schemeCode.trim();
+          if (code.isNotEmpty && s.schemeId > 0) {
+            serverCodeToSchemeId[code] = s.schemeId;
+          }
+          final fu = s.followup;
+          if (fu == null) continue;
+
+          if (fu.isAlreadyAppliedPrior) {
+            alreadyOnServer.add(code);
+          } else if (fu.isGenuineBenefitCompleted) {
+            genuineOnServer.add(code);
+          }
+
+          if (queuedAt != null && fu.lastUpdatedAt != null) {
+            final serverTs = DateTime.tryParse(fu.lastUpdatedAt!.trim());
+            if (serverTs != null && serverTs.toUtc().isAfter(queuedAt.toUtc())) {
+              serverIsNewer = true;
+            }
+          }
+        }
+
+        if (serverIsNewer) {
+          await syncAppliedStateFromServer(
+            beneficiaryId: targetBenId,
+            effectiveId: targetBenId,
+            beneficiaryCode: resolvedCode,
+          );
+          await StorageService.markAppliedSurveyCompleted(
+            targetBenId,
+            true,
+            resolvedCode,
+          );
+          await _localDao.markAlreadyAppliedQueueSynced(queueId);
+          syncedCount++;
+          continue;
+        }
+
+        bool allSucceeded = true;
+        for (final code in queuedCodes) {
+          if (alreadyOnServer.contains(code) || genuineOnServer.contains(code)) {
+            continue;
+          }
+          final schemeId = (rawSchemeIdMap[code] as num?)?.toInt() ??
+              serverCodeToSchemeId[code];
+          if (schemeId == null || schemeId <= 0) continue;
+
+          try {
+            await _followupRepository.recordFollowup(
+              RecordFollowupPayload(
+                beneficiaryId: targetBenId,
+                schemeId: schemeId,
+                status: 'Complete',
+                notes: kAlreadyAppliedNotes,
+                benefitReceivedDate: today,
+              ),
+            );
+          } catch (e) {
+            allSucceeded = false;
+            await _localDao.markAlreadyAppliedQueueFailed(queueId, e.toString());
+            break;
+          }
+        }
+
+        if (allSucceeded) {
+          await StorageService.markAppliedSurveyCompleted(
+            targetBenId,
+            true,
+            resolvedCode,
+          );
+          await syncAppliedStateFromServer(
+            beneficiaryId: targetBenId,
+            effectiveId: targetBenId,
+            beneficiaryCode: resolvedCode,
+          );
+          await _localDao.markAlreadyAppliedQueueSynced(queueId);
+          syncedCount++;
+        }
+      } catch (e) {
+        await _localDao.markAlreadyAppliedQueueFailed(queueId, e.toString());
+      }
+    }
+
+    return syncedCount;
   }
 
   void _validateBeneficiaryId(int beneficiaryId) {
@@ -594,36 +833,45 @@ class EligibleSchemesRepository {
     }
   }
 
-  Future<Map<String, dynamic>?> _getBeneficiaryData(int beneficiaryId) async {
+  void _mergeNonEmptyInto(Map<String, dynamic> target, Map<String, dynamic> source) {
+    source.forEach((k, v) {
+      if (v == null) return;
+      if (k == 'answers' && v is Map) {
+        final existingAnswers = target['answers'] is Map
+            ? Map<String, dynamic>.from(target['answers'] as Map)
+            : <String, dynamic>{};
+        (v).forEach((ak, av) {
+          if (av != null && av.toString().trim().isNotEmpty) {
+            existingAnswers[ak.toString()] = av;
+          }
+        });
+        target['answers'] = existingAnswers;
+        return;
+      }
+      if (v is String && v.trim().isEmpty) return;
+      if (v is List && v.isEmpty && target[k] is List && (target[k] as List).isNotEmpty) {
+        return;
+      }
+      target[k] = v;
+    });
+  }
+
+  Future<Map<String, dynamic>?> _getBeneficiaryData(
+    int beneficiaryId, {
+    Map<String, dynamic>? overlayProfile,
+  }) async {
     final Database db;
     try {
       db = await _db;
     } catch (_) {
-      return null;
+      return overlayProfile != null ? Map<String, dynamic>.from(overlayProfile) : null;
     }
     final absId = beneficiaryId.abs();
+    final Map<String, dynamic> merged = {};
+    bool foundAnySource = false;
 
-    // 1. For a positive server ID, prioritize server-fetched cache data (geography_cache & beneficiary_cache)
+    // 1. Base summary from beneficiary_cache
     if (beneficiaryId > 0) {
-      // 1a. Try geography_cache for beneficiary_details_$beneficiaryId (from GET /beneficiaries/$id)
-      try {
-        final rows = await db.query(
-          'geography_cache',
-          where: 'cache_key = ?',
-          whereArgs: ['beneficiary_details_$beneficiaryId'],
-          limit: 1,
-        );
-        if (rows.isNotEmpty) {
-          final data = jsonDecode(rows.first['data'] as String);
-          if (data is Map) {
-            final bMap = Map<String, dynamic>.from(data);
-            _normalizeBeneficiaryData(bMap);
-            return bMap;
-          }
-        }
-      } catch (_) {}
-
-      // 1b. Try beneficiary_cache in SQLite
       try {
         final rows = await db.query(
           'beneficiary_cache',
@@ -634,15 +882,14 @@ class EligibleSchemesRepository {
         if (rows.isNotEmpty) {
           final data = jsonDecode(rows.first['data'] as String);
           if (data is Map) {
-            final bMap = Map<String, dynamic>.from(data);
-            _normalizeBeneficiaryData(bMap);
-            return bMap;
+            _mergeNonEmptyInto(merged, Map<String, dynamic>.from(data));
+            foundAnySource = true;
           }
         }
       } catch (_) {}
     }
 
-    // 2. Try beneficiary_records in SQLite (supports local offline & synced draft fallback)
+    // 2. Local registration/sync draft in beneficiary_records (contains complete answers!)
     try {
       final rows = await db.query(
         'beneficiary_records',
@@ -651,6 +898,7 @@ class EligibleSchemesRepository {
         limit: 1,
       );
       if (rows.isNotEmpty) {
+        foundAnySource = true;
         final row = rows.first;
         Map<String, dynamic> bMap = {};
         if (row['form_data'] != null) {
@@ -672,7 +920,6 @@ class EligibleSchemesRepository {
             }
           });
         }
-        // Fill from direct row columns
         for (final col in [
           'name',
           'dob',
@@ -694,32 +941,181 @@ class EligibleSchemesRepository {
             bMap[col] = row[col];
           }
         }
-        _normalizeBeneficiaryData(bMap);
-        return bMap;
+        _mergeNonEmptyInto(merged, bMap);
       }
     } catch (_) {}
 
-    // 3. If offline negative ID not found in records, check cache
-    if (beneficiaryId < 0) {
-      try {
-        final rows = await db.query(
-          'geography_cache',
-          where: 'cache_key = ?',
-          whereArgs: ['beneficiary_details_$beneficiaryId'],
-          limit: 1,
-        );
-        if (rows.isNotEmpty) {
-          final data = jsonDecode(rows.first['data'] as String);
-          if (data is Map) {
-            final bMap = Map<String, dynamic>.from(data);
-            _normalizeBeneficiaryData(bMap);
-            return bMap;
+    // 3. Server-fetched details in geography_cache (beneficiary_details_$id)
+    try {
+      final rows = await db.query(
+        'geography_cache',
+        where: 'cache_key = ?',
+        whereArgs: ['beneficiary_details_$beneficiaryId'],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final data = jsonDecode(rows.first['data'] as String);
+        if (data is Map) {
+          _mergeNonEmptyInto(merged, Map<String, dynamic>.from(data));
+          foundAnySource = true;
+        }
+      }
+    } catch (_) {}
+
+    // 4. Persisted structured beneficiary_profile_attributes from SQLite
+    try {
+      final attrRows = await db.query(
+        'beneficiary_profile_attributes',
+        where: 'beneficiary_id = ?',
+        whereArgs: [beneficiaryId],
+      );
+      if (attrRows.isNotEmpty) {
+        foundAnySource = true;
+        for (final row in attrRows) {
+          final key = row['attribute_key']?.toString() ?? '';
+          if (key.isEmpty) continue;
+          if (row['value_bool'] != null) {
+            merged[key] = row['value_bool'];
+          } else if (row['value_number'] != null) {
+            merged[key] = row['value_number'];
+          } else if (row['value_text'] != null &&
+              row['value_text'].toString().trim().isNotEmpty) {
+            merged[key] = row['value_text'];
+          } else if (row['value_date'] != null) {
+            merged[key] = row['value_date'];
           }
         }
-      } catch (_) {}
+      }
+    } catch (_) {}
+
+    // 5. Caller-supplied overlay profile (preserving non-empty values)
+    if (overlayProfile != null && overlayProfile.isNotEmpty) {
+      _mergeNonEmptyInto(merged, overlayProfile);
     }
 
-    return null;
+    // 6. Uploaded documents cache (beneficiary_documents_cache or geography_cache)
+    try {
+      final docRows = await db.query(
+        'beneficiary_documents_cache',
+        where: 'beneficiary_id = ?',
+        whereArgs: [beneficiaryId],
+      );
+      if (docRows.isNotEmpty) {
+        merged['_uploaded_documents'] = docRows.map((r) {
+          if (r['data'] != null) {
+            try {
+              final d = jsonDecode(r['data'] as String);
+              if (d is Map) return Map<String, dynamic>.from(d);
+            } catch (_) {}
+          }
+          return {
+            'id': r['id'],
+            'document_type_id': r['document_type_id'],
+            'code': r['code'],
+            'document_name': r['document_name'],
+            'verification_status': r['verification_status'],
+          };
+        }).toList();
+      } else {
+        final legacyDocRows = await db.query(
+          'geography_cache',
+          where: 'cache_key = ?',
+          whereArgs: ['beneficiary_documents_$beneficiaryId'],
+          limit: 1,
+        );
+        if (legacyDocRows.isNotEmpty) {
+          final decoded = jsonDecode(legacyDocRows.first['data'] as String);
+          final rawItems = decoded is Map
+              ? (decoded['items'] ?? decoded['documents'] ?? decoded['data'])
+              : (decoded is List ? decoded : null);
+          if (rawItems is List && rawItems.isNotEmpty) {
+            merged['_uploaded_documents'] = rawItems
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (!foundAnySource && (overlayProfile == null || overlayProfile.isEmpty)) {
+      return null;
+    }
+
+    _normalizeBeneficiaryData(merged);
+    return merged;
+  }
+
+  Future<void> _persistAttributesMap(
+    int beneficiaryId,
+    Map<String, dynamic> raw, {
+    String source = 'api',
+  }) async {
+    if (beneficiaryId == 0 || raw.isEmpty) return;
+    try {
+      final db = await _db;
+      final now = DateTime.now().toIso8601String();
+      final Map<String, dynamic> flat = {};
+      raw.forEach((k, v) {
+        if (k == 'answers' ||
+            k == 'members' ||
+            k == '_children' ||
+            k == '_uploaded_documents' ||
+            k == '_from_local_draft') {
+          return;
+        }
+        if (v != null && v.toString().trim().isNotEmpty) {
+          flat[k] = v;
+        }
+      });
+      if (raw['answers'] is Map) {
+        (raw['answers'] as Map).forEach((k, v) {
+          if (v != null && v.toString().trim().isNotEmpty) {
+            flat[k.toString()] = v;
+          }
+        });
+      }
+      if (flat.isEmpty) return;
+
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        flat.forEach((key, val) {
+          String? textVal;
+          double? numVal;
+          int? boolVal;
+          if (val is bool) {
+            boolVal = val ? 1 : 0;
+            textVal = val ? 'Yes' : 'No';
+          } else if (val is num) {
+            numVal = val.toDouble();
+            textVal = val.toString();
+          } else {
+            textVal = val.toString().trim();
+            final parsedNum = double.tryParse(textVal);
+            if (parsedNum != null) {
+              numVal = parsedNum;
+            }
+          }
+          batch.insert(
+            'beneficiary_profile_attributes',
+            {
+              'beneficiary_id': beneficiaryId,
+              'attribute_key': key,
+              'value_text': textVal,
+              'value_number': numVal,
+              'value_bool': boolVal,
+              'value_date': null,
+              'source': source,
+              'updated_at': now,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        });
+        await batch.commit(noResult: true);
+      });
+    } catch (e) {
+      debugPrint('Failed to persist beneficiary_profile_attributes: $e');
+    }
   }
 
   void _normalizeBeneficiaryData(Map<String, dynamic> bMap) {
@@ -755,100 +1151,65 @@ class EligibleSchemesRepository {
     }
   }
 
+  bool _hasUsableProfileForOfflineEval(Map<String, dynamic> b) {
+    const profileSignals = [
+      'gender',
+      'age',
+      'dob',
+      'state_id',
+      'current_state_id',
+      'answers',
+      'annual_income',
+      'social_category',
+      'occupation',
+      'marital_status',
+      'has_aadhaar',
+      'has_bank_account',
+      'area_type',
+    ];
+    for (final key in profileSignals) {
+      final val = b[key];
+      if (val is Map && val.isNotEmpty) return true;
+      if (val != null && val.toString().trim().isNotEmpty) return true;
+    }
+    return false;
+  }
+
   /// Evaluates eligibility offline by matching the beneficiary's actual demographic,
-  /// vulnerability, and documentation profile against the scheme rules using
-  /// the OfflineEligibilityEngine (1:1 replica of backend EligibilityEngine.php).
+  /// vulnerability, documentation, and member profile from SQLite against the
+  /// synchronized scheme catalog using OfflineEligibilityEngine.
   Future<EligibleSchemesResponse?> _evaluateOfflineEligibility(
     int beneficiaryId, {
     Map<String, dynamic>? beneficiaryProfile,
   }) async {
     try {
-      List<Map<String, Object?>> rows = [];
-      try {
-        final db = await _db;
-        rows = await db.query('scheme_cache', columns: ['data']);
-
-        // 1. If scheme_cache is empty, import from geography_cache
-        if (rows.isEmpty) {
-          try {
-            final geoRows = await db.query(
-              'geography_cache',
-              where: "cache_key LIKE 'schemes_list_%'",
-            );
-            for (final gr in geoRows) {
-              final decoded = jsonDecode(gr['data'] as String);
-              if (decoded is Map && decoded['items'] is List) {
-                final items = decoded['items'] as List;
-                for (final item in items) {
-                  if (item is Map) {
-                    await db.insert('scheme_cache', {
-                      'scheme_id': item['id'],
-                      'scheme_code': item['code'] ?? '',
-                      'scheme_name': item['name'] ?? '',
-                      'data': jsonEncode(item),
-                      'cached_at': DateTime.now().toIso8601String(),
-                    }, conflictAlgorithm: ConflictAlgorithm.replace);
-                  }
-                }
-              }
-            }
-            rows = await db.query('scheme_cache', columns: ['data']);
-          } catch (_) {}
-        }
-
-        // 2. If still empty, attempt online fetch if connected
-        if (rows.isEmpty && _allowRemoteCatalogFallback) {
-          try {
-            await SchemeRepository().syncAllSchemesOnline();
-            rows = await db.query('scheme_cache', columns: ['data']);
-          } catch (_) {}
-        }
-      } catch (dbErr) {
-        debugPrint('Local SQLite unavailable during offline evaluation: $dbErr');
-      }
-
-      final Map<int, Map<String, dynamic>> schemesMap = {};
-      // 1. Seed with all bundled schemes (all 164 schemes with their states)
-      for (final s in kBundledSchemes) {
-        final id = (s['id'] as num?)?.toInt();
-        if (id != null) {
-          schemesMap[id] = Map<String, dynamic>.from(s);
-        }
-      }
-
-      // 2. Overlay any updated schemes from local SQLite scheme_cache
-      for (final r in rows) {
-        try {
-          final decoded = jsonDecode(r['data'] as String);
-          if (decoded is Map) {
-            final id = (decoded['id'] as num?)?.toInt();
-            if (id != null) {
-              schemesMap[id] = Map<String, dynamic>.from(decoded);
-            }
-          }
-        } catch (_) {}
-      }
-
-      // Retrieve beneficiary demographic profile
-      final b = Map<String, dynamic>.from(
-        beneficiaryProfile ?? await _getBeneficiaryData(beneficiaryId) ?? {},
+      // 1. Merge latest persisted SQLite data + caller-supplied profile fields
+      final merged = await _getBeneficiaryData(
+        beneficiaryId,
+        overlayProfile: beneficiaryProfile,
       );
-      if (b.isEmpty) {
-        b['id'] = beneficiaryId;
+      if (merged == null || !_hasUsableProfileForOfflineEval(merged)) {
+        return null;
       }
+      final b = Map<String, dynamic>.from(merged);
+      b['id'] ??= beneficiaryId;
 
-      // Load children/members from SQLite if not already present
-      if (!b.containsKey('_children') || (b['_children'] is List && (b['_children'] as List).isEmpty)) {
+      // 2. Load children/members from SQLite if not already present
+      if (!b.containsKey('_children') ||
+          (b['_children'] is List && (b['_children'] as List).isEmpty)) {
         try {
-          final targetBenId = beneficiaryId > 0 ? beneficiaryId : ((b['server_id'] as num?)?.toInt() ?? beneficiaryId.abs());
-          final members = await BeneficiaryLocalDao().getMembersByBeneficiary(targetBenId);
+          final targetBenId = beneficiaryId > 0
+              ? beneficiaryId
+              : ((b['server_id'] as num?)?.toInt() ?? beneficiaryId.abs());
+          final members = await _localDao.getMembersByBeneficiary(targetBenId);
           if (members.isNotEmpty) {
             b['members'] = members;
             final List<Map<String, dynamic>> childList = [];
             for (final m in members) {
               final rel = (m['relation'] ?? '').toString().toLowerCase();
               final age = (m['age'] as num?)?.toInt();
-              if (['son', 'daughter', 'child'].contains(rel) || (age != null && age < 18)) {
+              if (['son', 'daughter', 'child'].contains(rel) ||
+                  (age != null && age < 18)) {
                 childList.add(m);
               }
             }
@@ -857,32 +1218,68 @@ class EligibleSchemesRepository {
         } catch (_) {}
       }
 
-      // Load active synchronized catalog (with atomic versioning and fallback)
-      final catalog = await SchemeCatalogSyncService().getActiveCatalogOrDefault();
+      // 3. Load latest valid synchronized catalog (never overwrite with bundled!)
+      final catalogService = SchemeCatalogSyncService(appDatabase: _appDatabase);
+      final syncedCatalog = await catalogService.getActiveCatalog();
+      SynchronizedCatalog catalog;
+      if (syncedCatalog != null) {
+        catalog = syncedCatalog;
+      } else {
+        // Only fall back to local scheme_cache / bundled catalog before first sync
+        List<Map<String, Object?>> rows = [];
+        try {
+          final db = await _db;
+          rows = await db.query('scheme_cache', columns: ['data']);
+          if (rows.isEmpty && _allowRemoteCatalogFallback) {
+            try {
+              await SchemeRepository().syncAllSchemesOnline();
+              rows = await db.query('scheme_cache', columns: ['data']);
+            } catch (_) {}
+          }
+        } catch (_) {}
+
+        if (rows.isNotEmpty) {
+          final Map<int, Map<String, dynamic>> schemesMap = {};
+          for (final s in kBundledSchemes) {
+            final id = (s['id'] as num?)?.toInt();
+            if (id != null) schemesMap[id] = Map<String, dynamic>.from(s);
+          }
+          for (final r in rows) {
+            try {
+              final decoded = jsonDecode(r['data'] as String);
+              if (decoded is Map) {
+                final id = (decoded['id'] as num?)?.toInt();
+                if (id != null) schemesMap[id] = Map<String, dynamic>.from(decoded);
+              }
+            } catch (_) {}
+          }
+          final overlayList = schemesMap.values.toList();
+          catalog = SynchronizedCatalog(
+            version: 'scheme_cache_v1',
+            checksum: 'scheme_cache',
+            totalSchemes: overlayList.length,
+            totalRules: 0,
+            schemes: overlayList,
+            attributes: (await catalogService.getActiveCatalogOrDefault()).attributes,
+            lookups: const {},
+            syncedAt: DateTime.now().toIso8601String(),
+            isSynchronizedFromServer: false,
+          );
+        } else {
+          catalog = await catalogService.getActiveCatalogOrDefault();
+        }
+      }
 
       final engine = OfflineEligibilityEngine(
         customSchemes: catalog.schemes,
         customAttributes: catalog.attributes,
+        customLookups: catalog.lookups,
       );
 
       final response = engine.evaluateBeneficiary(
         b,
         availableSchemes: catalog.schemes,
       );
-
-      // Save into eligibility cache for offline access
-      await _saveEligibilityCache(beneficiaryId, {
-        'success': true,
-        'message': response.message,
-        'data': {
-          'beneficiary': response.beneficiary,
-          'summary': response.summary,
-          'eligible_schemes':
-              response.eligibleSchemes.map((m) => m.toJson()).toList(),
-          'potentially_eligible_schemes':
-              response.potentiallyEligibleSchemes.map((m) => m.toJson()).toList(),
-        },
-      });
 
       return response;
     } catch (e) {

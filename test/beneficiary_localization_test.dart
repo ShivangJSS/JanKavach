@@ -166,7 +166,8 @@ void main() {
         expect(find.text('व्यक्तिगत जानकारी'), findsOneWidget);
         expect(find.text('पारिवारिक विवरण'), findsOneWidget);
         expect(find.text('संपर्क विवरण'), findsOneWidget);
-        expect(find.text('पता विवरण'), findsOneWidget);
+        expect(find.text('स्थायी पता'), findsOneWidget);
+        expect(find.text('वर्तमान पता'), findsOneWidget);
         expect(find.text('सहमति और टिप्पणियाँ'), findsOneWidget);
 
         // Status pills & canonical DB values translated on-device

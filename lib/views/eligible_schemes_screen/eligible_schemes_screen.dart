@@ -115,9 +115,13 @@ class _EligibleSchemesScreenState
       benCode,
     )) || codes.isNotEmpty;
 
-    if (!mounted || _viewModel.didSyncAppliedFromServer) {
-      if (mounted && !_isPreferencesLoaded) {
+    if (!mounted) return;
+    if (_viewModel.didSyncAppliedFromServer) {
+      if (mounted && (!_isPreferencesLoaded || (hasCompleted && !_editingAppliedSurvey && !_isSurveySubmitted))) {
         setState(() {
+          if (hasCompleted && !_editingAppliedSurvey) {
+            _isSurveySubmitted = true;
+          }
           _isPreferencesLoaded = true;
         });
       }
@@ -607,27 +611,38 @@ class _EligibleSchemesScreenState
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF4D8),
+                color: _viewModel.isOutdatedFallback
+                    ? const Color(0xFFFFF4D8)
+                    : const Color(0xFFEBF5EE),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: const Color(0xFFE8C76A),
+                  color: _viewModel.isOutdatedFallback
+                      ? const Color(0xFFE8C76A)
+                      : const Color(0xFFC7E4D0),
                 ),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    Icons.cloud_off_outlined,
-                    color: Color(0xFF996515),
+                    _viewModel.isOutdatedFallback
+                        ? Icons.history_toggle_off_outlined
+                        : Icons.cloud_off_outlined,
+                    color: _viewModel.isOutdatedFallback
+                        ? const Color(0xFF996515)
+                        : green,
                   ),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Showing previously saved eligibility results. '
-                      'These results may be outdated. Connect to the internet '
-                      'to check eligibility again.',
+                      _viewModel.isOutdatedFallback
+                          ? 'Showing previously saved eligibility results (outdated fallback). '
+                            'Connect to the internet to check eligibility again.'
+                          : 'Offline calculation active using synchronized scheme catalog and beneficiary data.',
                       style: TextStyle(
-                        color: Color(0xFF795313),
+                        color: _viewModel.isOutdatedFallback
+                            ? const Color(0xFF795313)
+                            : const Color(0xFF1F4D37),
                         fontSize: 12,
                       ),
                     ),
@@ -637,29 +652,30 @@ class _EligibleSchemesScreenState
             ),
           ],
 
-          Row(
-            children: [
-              Expanded(
-                child: _buildCountCard(
-                  'Evaluated',
-                  summary['total_evaluated'] ??
-                      (_viewModel.eligibleSchemes.length + _viewModel.potentiallyEligibleSchemes.length),
-                  Icons.fact_check_outlined,
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildCountCard(
+                    context.tr('eligibility.summary_evaluated'),
+                    summary['total_evaluated'] ??
+                        (_viewModel.eligibleSchemes.length + _viewModel.potentiallyEligibleSchemes.length),
+                    Icons.fact_check_outlined,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildCountCard(
-                  'Eligible',
-                  eligible.length,
-                  Icons.check_circle_outline,
-                ),
-              ),
-              if (potential.isNotEmpty) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: _buildCountCard(
-                    'Potential',
+                    context.tr('eligibility.eligible_badge'),
+                    eligible.length,
+                    Icons.check_circle_outline,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildCountCard(
+                    context.tr('eligibility.potentially_eligible_badge'),
                     potential.length,
                     Icons.pending_actions_outlined,
                     iconColor: const Color(0xFFC78500),
@@ -667,7 +683,7 @@ class _EligibleSchemesScreenState
                   ),
                 ),
               ],
-            ],
+            ),
           ),
 
           const SizedBox(height: 24),
@@ -761,7 +777,7 @@ class _EligibleSchemesScreenState
               color: Colors.blueGrey,
               fontSize: 11,
             ),
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -1060,10 +1076,14 @@ class _EligibleSchemesScreenState
           ..clear()
           ..addAll(_viewModel.genuineCompletedSchemeCodes);
         if (!_editingAppliedSurvey) {
-          _isSurveySubmitted =
-              _isSurveySubmitted || _viewModel.isSurveyCompletedFromServer;
+          _isSurveySubmitted = _isSurveySubmitted || _viewModel.isSurveyCompletedFromServer;
         }
         _isPreferencesLoaded = true;
+      } else if (!_editingAppliedSurvey && _viewModel.syncedAppliedSchemeCodes.isNotEmpty) {
+        _selectedAppliedCodes
+          ..clear()
+          ..addAll(_viewModel.syncedAppliedSchemeCodes);
+        _isSurveySubmitted = true;
       }
     }
     setState(() {});
@@ -1203,13 +1223,30 @@ class _EligibleSchemesScreenState
                               setState(() {
                                 _isSubmittingApplied = false;
                               });
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  backgroundColor: Colors.red.shade700,
+                                  content: Text('Unable to save selection: $e'),
+                                ),
+                              );
                             }
                           },
-                    icon: const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
+                    icon: _isSubmittingApplied
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
                     label: Text(
-                      _selectedAppliedCodes.isEmpty
-                          ? context.tr('eligibility.submit_none_applied')
-                          : context.tr('eligibility.submit_selected', args: {'count': '${_selectedAppliedCodes.length}'}),
+                      _isSubmittingApplied
+                          ? 'Submitting...'
+                          : (_selectedAppliedCodes.isEmpty
+                              ? context.tr('eligibility.submit_none_applied')
+                              : context.tr('eligibility.submit_selected', args: {'count': '${_selectedAppliedCodes.length}'})),
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,

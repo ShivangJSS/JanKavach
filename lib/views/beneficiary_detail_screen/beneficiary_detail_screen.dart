@@ -6,6 +6,7 @@ import '../../data/models/ beneficiary_model.dart';
 import '../../data/models/beneficiary_document_model.dart';
 import '../../data/repository/beneficiary_repository.dart';
 import '../../data/services/eligible_schemes_repository.dart';
+import '../../data/services/geography_service.dart';
 import '../eligible_schemes_screen/eligible_schemes_screen.dart';
 import '../followup/beneficiary_followup_screen.dart';
 import '../widgets/app_bottom_navigation_bar.dart';
@@ -29,6 +30,7 @@ class BeneficiaryDetailScreen extends StatefulWidget {
   final Future<List<BeneficiaryDocumentModel>> Function(int id)?
   documentsLoader;
   final Future<List<String>> Function(int id)? availableDocsLoader;
+  final GeographyService? geographyService;
 
   const BeneficiaryDetailScreen({
     super.key,
@@ -36,6 +38,7 @@ class BeneficiaryDetailScreen extends StatefulWidget {
     this.detailsLoader,
     this.documentsLoader,
     this.availableDocsLoader,
+    this.geographyService,
   });
 
   @override
@@ -45,8 +48,11 @@ class BeneficiaryDetailScreen extends StatefulWidget {
 
 class _BeneficiaryDetailScreenState extends State<BeneficiaryDetailScreen> {
   final BeneficiaryRepository _repository = BeneficiaryRepository();
+  late final GeographyService _geographyService;
 
   Map<String, dynamic>? _details;
+  ResolvedAddressGeography? _permanentGeo;
+  ResolvedAddressGeography? _currentGeo;
   bool _isLoading = true;
   String? _error;
 
@@ -60,14 +66,115 @@ class _BeneficiaryDetailScreenState extends State<BeneficiaryDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _geographyService = widget.geographyService ?? GeographyService();
     _details = widget.beneficiary.toJson();
     _isLoading = false;
+    _resolveAddressGeographies(_details);
     _loadAll();
   }
 
   Future<void> _loadAll() async {
     await _loadDetails();
     await _loadDocuments();
+  }
+
+  int? _parseGeoId(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is int) return raw > 0 ? raw : null;
+    if (raw is num) {
+      final v = raw.toInt();
+      return v > 0 ? v : null;
+    }
+    final parsed = int.tryParse(raw.toString().trim());
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
+  bool _isExplicitSameAsPermanent(
+    Map<String, dynamic>? details,
+    Map<String, dynamic>? nestedCurrent,
+  ) {
+    final raw = details?['same_as_permanent_address'] ??
+        nestedCurrent?['same_as_permanent_address'];
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final lower = raw?.toString().trim().toLowerCase() ?? '';
+    return lower == 'true' || lower == '1' || lower == 'yes';
+  }
+
+  Map<String, dynamic> _nestedCurrentMap(Map<String, dynamic>? details) {
+    final raw = details?['current_address_details'];
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+    return const <String, dynamic>{};
+  }
+
+  Map<String, dynamic> _answersMap(Map<String, dynamic>? details) {
+    final raw = details?['answers'];
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+    return const <String, dynamic>{};
+  }
+
+  String? _cleanTextValue(dynamic raw) {
+    if (raw == null) return null;
+    final s = raw.toString().trim();
+    if (s.isEmpty || s.toLowerCase() == 'null') return null;
+    return s;
+  }
+
+  Future<void> _resolveAddressGeographies(Map<String, dynamic>? details) async {
+    if (details == null) return;
+    final nested = _nestedCurrentMap(details);
+    final sameAsPerm = _isExplicitSameAsPermanent(details, nested);
+
+    final pStateId = _parseGeoId(details['state_id']);
+    final pDistrictId = _parseGeoId(details['district_id']);
+    final pBlockId = _parseGeoId(details['block_id']);
+    final pGpId = _parseGeoId(details['gram_panchayat_id']);
+    final pVillageId = _parseGeoId(details['village_id']);
+
+    final cStateId =
+        _parseGeoId(details['current_state_id'] ?? nested['state_id']) ??
+            (sameAsPerm ? pStateId : null);
+    final cDistrictId =
+        _parseGeoId(details['current_district_id'] ?? nested['district_id']) ??
+            (sameAsPerm ? pDistrictId : null);
+    final cBlockId =
+        _parseGeoId(details['current_block_id'] ?? nested['block_id']) ??
+            (sameAsPerm ? pBlockId : null);
+    final cGpId = _parseGeoId(
+          details['current_gram_panchayat_id'] ?? nested['gram_panchayat_id'],
+        ) ??
+        (sameAsPerm ? pGpId : null);
+    final cVillageId =
+        _parseGeoId(details['current_village_id'] ?? nested['village_id']) ??
+            (sameAsPerm ? pVillageId : null);
+
+    try {
+      final results = await Future.wait([
+        _geographyService.resolveAddressGeography(
+          stateId: pStateId,
+          districtId: pDistrictId,
+          blockId: pBlockId,
+          gramPanchayatId: pGpId,
+          villageId: pVillageId,
+        ),
+        _geographyService.resolveAddressGeography(
+          stateId: cStateId,
+          districtId: cDistrictId,
+          blockId: cBlockId,
+          gramPanchayatId: cGpId,
+          villageId: cVillageId,
+        ),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _permanentGeo = results[0];
+        _currentGeo = results[1];
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadDetails() async {
@@ -83,6 +190,7 @@ class _BeneficiaryDetailScreenState extends State<BeneficiaryDetailScreen> {
         _isLoading = false;
         _error = null;
       });
+      await _resolveAddressGeographies(details);
     } catch (e) {
       if (!mounted) return;
 
@@ -92,6 +200,7 @@ class _BeneficiaryDetailScreenState extends State<BeneficiaryDetailScreen> {
           _error = e.toString();
         }
       });
+      await _resolveAddressGeographies(_details);
     }
   }
 
@@ -769,6 +878,245 @@ class _BeneficiaryDetailScreenState extends State<BeneficiaryDetailScreen> {
     );
   }
 
+  String _resolveGeoLabel({
+    required ResolvedAddressGeography? resolved,
+    required int? id,
+    required String? resolvedName,
+    required String? rawName,
+    bool allowManualNameWhenNoId = false,
+  }) {
+    final notProvided = context.tr('registration.not_provided');
+    if (id == null) {
+      if (allowManualNameWhenNoId && GeographyService.isValidDisplayName(rawName)) {
+        return rawName!.trim();
+      }
+      return notProvided;
+    }
+
+    if (resolvedName != null && GeographyService.isValidDisplayName(resolvedName)) {
+      return resolvedName.trim();
+    }
+
+    // When local master data is synced and ID / FK did not match, never guess or fall back to raw IDs.
+    if (resolved?.hasLocalMasterData == true) {
+      return notProvided;
+    }
+
+    if (GeographyService.isValidDisplayName(rawName)) {
+      return rawName!.trim();
+    }
+    return notProvided;
+  }
+
+  List<MapEntry<String, String>> _buildPermanentAddressItems() {
+    final details = _details;
+    final notProvided = context.tr('registration.not_provided');
+    final areaRaw = _cleanTextValue(details?['area_type']);
+
+    return [
+      MapEntry(
+        context.tr('registration.state'),
+        _resolveGeoLabel(
+          resolved: _permanentGeo,
+          id: _parseGeoId(details?['state_id']),
+          resolvedName: _permanentGeo?.stateName,
+          rawName: _cleanTextValue(details?['state_name']),
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.district'),
+        _resolveGeoLabel(
+          resolved: _permanentGeo,
+          id: _parseGeoId(details?['district_id']),
+          resolvedName: _permanentGeo?.districtName,
+          rawName: _cleanTextValue(details?['district_name']),
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.block'),
+        _resolveGeoLabel(
+          resolved: _permanentGeo,
+          id: _parseGeoId(details?['block_id']),
+          resolvedName: _permanentGeo?.blockName,
+          rawName: _cleanTextValue(details?['block_name']),
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.gram_panchayat'),
+        _resolveGeoLabel(
+          resolved: _permanentGeo,
+          id: _parseGeoId(details?['gram_panchayat_id']),
+          resolvedName: _permanentGeo?.gramPanchayatName,
+          rawName: _cleanTextValue(details?['gram_panchayat_name']),
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.village'),
+        _resolveGeoLabel(
+          resolved: _permanentGeo,
+          id: _parseGeoId(details?['village_id']),
+          resolvedName: _permanentGeo?.villageName,
+          rawName: _cleanTextValue(details?['village_name']),
+          allowManualNameWhenNoId: true,
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.post_office'),
+        _cleanTextValue(details?['post_office']) ?? notProvided,
+      ),
+      MapEntry(
+        context.tr('registration.address_line'),
+        _cleanTextValue(details?['address_line']) ?? notProvided,
+      ),
+      MapEntry(
+        context.tr('registration.pincode'),
+        _cleanTextValue(details?['pincode']) ?? notProvided,
+      ),
+      MapEntry(
+        context.tr('registration.area_type'),
+        areaRaw != null
+            ? LocalizedValueHelper.translateOption(context, areaRaw)
+            : notProvided,
+      ),
+    ];
+  }
+
+  List<MapEntry<String, String>> _buildCurrentAddressItems() {
+    final details = _details;
+    final nested = _nestedCurrentMap(details);
+    final answers = _answersMap(details);
+    final sameAsPerm = _isExplicitSameAsPermanent(details, nested);
+    final notProvided = context.tr('registration.not_provided');
+
+    final cStateId =
+        _parseGeoId(details?['current_state_id'] ?? nested['state_id']) ??
+            (sameAsPerm ? _parseGeoId(details?['state_id']) : null);
+    final cDistrictId =
+        _parseGeoId(details?['current_district_id'] ?? nested['district_id']) ??
+            (sameAsPerm ? _parseGeoId(details?['district_id']) : null);
+    final cBlockId =
+        _parseGeoId(details?['current_block_id'] ?? nested['block_id']) ??
+            (sameAsPerm ? _parseGeoId(details?['block_id']) : null);
+    final cGpId = _parseGeoId(
+          details?['current_gram_panchayat_id'] ?? nested['gram_panchayat_id'],
+        ) ??
+        (sameAsPerm ? _parseGeoId(details?['gram_panchayat_id']) : null);
+    final cVillageId =
+        _parseGeoId(details?['current_village_id'] ?? nested['village_id']) ??
+            (sameAsPerm ? _parseGeoId(details?['village_id']) : null);
+
+    final cStateName =
+        _cleanTextValue(details?['current_state_name'] ?? nested['state_name']) ??
+            (sameAsPerm ? _cleanTextValue(details?['state_name']) : null);
+    final cDistrictName = _cleanTextValue(
+          details?['current_district_name'] ?? nested['district_name'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['district_name']) : null);
+    final cBlockName =
+        _cleanTextValue(details?['current_block_name'] ?? nested['block_name']) ??
+            (sameAsPerm ? _cleanTextValue(details?['block_name']) : null);
+    final cGpName = _cleanTextValue(
+          details?['current_gram_panchayat_name'] ?? nested['gram_panchayat_name'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['gram_panchayat_name']) : null);
+    final cVillageName = _cleanTextValue(
+          details?['current_village_name'] ??
+              nested['village_name'] ??
+              answers['current_village'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['village_name']) : null);
+
+    final cPostOffice = _cleanTextValue(
+          details?['current_post_office'] ?? nested['post_office'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['post_office']) : null);
+    final cAddressLine = _cleanTextValue(
+          details?['current_address_line'] ??
+              nested['address_line'] ??
+              answers['current_address_line'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['address_line']) : null);
+    final cPincode = _cleanTextValue(
+          details?['current_pincode'] ??
+              nested['pincode'] ??
+              answers['current_pincode'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['pincode']) : null);
+    final cAreaRaw = _cleanTextValue(
+          details?['current_area_type'] ??
+              nested['area_type'] ??
+              answers['current_area_type'],
+        ) ??
+        (sameAsPerm ? _cleanTextValue(details?['area_type']) : null);
+
+    return [
+      MapEntry(
+        context.tr('registration.state'),
+        _resolveGeoLabel(
+          resolved: _currentGeo,
+          id: cStateId,
+          resolvedName: _currentGeo?.stateName,
+          rawName: cStateName,
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.district'),
+        _resolveGeoLabel(
+          resolved: _currentGeo,
+          id: cDistrictId,
+          resolvedName: _currentGeo?.districtName,
+          rawName: cDistrictName,
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.block'),
+        _resolveGeoLabel(
+          resolved: _currentGeo,
+          id: cBlockId,
+          resolvedName: _currentGeo?.blockName,
+          rawName: cBlockName,
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.gram_panchayat'),
+        _resolveGeoLabel(
+          resolved: _currentGeo,
+          id: cGpId,
+          resolvedName: _currentGeo?.gramPanchayatName,
+          rawName: cGpName,
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.village'),
+        _resolveGeoLabel(
+          resolved: _currentGeo,
+          id: cVillageId,
+          resolvedName: _currentGeo?.villageName,
+          rawName: cVillageName,
+          allowManualNameWhenNoId: true,
+        ),
+      ),
+      MapEntry(
+        context.tr('registration.post_office'),
+        cPostOffice ?? notProvided,
+      ),
+      MapEntry(
+        context.tr('registration.address_line'),
+        cAddressLine ?? notProvided,
+      ),
+      MapEntry(
+        context.tr('registration.pincode'),
+        cPincode ?? notProvided,
+      ),
+      MapEntry(
+        context.tr('registration.area_type'),
+        cAreaRaw != null
+            ? LocalizedValueHelper.translateOption(context, cAreaRaw)
+            : notProvided,
+      ),
+    ];
+  }
+
   Widget _buildDetails() {
     final recordStatus = _details?['record_status']?.toString();
     final assessmentStatus = _details?['assessment_status']?.toString();
@@ -919,48 +1267,16 @@ class _BeneficiaryDetailScreenState extends State<BeneficiaryDetailScreen> {
           ]),
 
           _sectionTitle(
-            context.tr('beneficiary_detail.section_address'),
+            context.tr('beneficiary_detail.permanent_address'),
             Icons.location_on_outlined,
           ),
-          _infoCard([
-            MapEntry(
-              context.tr('registration.village'),
-              _value('village_name'),
-            ),
-            MapEntry(
-              context.tr('registration.post_office'),
-              _value('post_office'),
-            ),
-            MapEntry(
-              context.tr('registration.address_line'),
-              _value('address_line'),
-            ),
-            MapEntry(context.tr('registration.pincode'), _value('pincode')),
-            MapEntry(
-              context.tr('registration.area_type'),
-              _translatedValue('area_type'),
-            ),
-            MapEntry(
-              context.tr('beneficiary_detail.state_id'),
-              _value('state_id'),
-            ),
-            MapEntry(
-              context.tr('beneficiary_detail.district_id'),
-              _value('district_id'),
-            ),
-            MapEntry(
-              context.tr('beneficiary_detail.block_id'),
-              _value('block_id'),
-            ),
-            MapEntry(
-              context.tr('beneficiary_detail.gp_id'),
-              _value('gram_panchayat_id'),
-            ),
-            MapEntry(
-              context.tr('beneficiary_detail.village_id'),
-              _value('village_id'),
-            ),
-          ]),
+          _infoCard(_buildPermanentAddressItems()),
+
+          _sectionTitle(
+            context.tr('beneficiary_detail.current_address'),
+            Icons.home_work_outlined,
+          ),
+          _infoCard(_buildCurrentAddressItems()),
 
           _sectionTitle(
             context.tr('beneficiary_detail.section_consent'),

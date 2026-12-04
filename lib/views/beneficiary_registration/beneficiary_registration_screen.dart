@@ -290,9 +290,9 @@ class BeneficiaryRegistrationScreenState
       }
 
       if (_selectedGramPanchayatId != null) {
-        _villages = await _geographyService.getVillages(
-          _selectedGramPanchayatId!,
-        );
+        _villages = await _geographyService.getVillages(_selectedGramPanchayatId!);
+      } else if (_selectedBlockId != null) {
+        _villages = await _geographyService.getVillagesByBlock(_selectedBlockId!);
       }
 
       if (_currentSelectedStateId != null) {
@@ -310,9 +310,9 @@ class BeneficiaryRegistrationScreenState
       }
 
       if (_currentSelectedGramPanchayatId != null) {
-        _currentVillages = await _geographyService.getVillages(
-          _currentSelectedGramPanchayatId!,
-        );
+        _currentVillages = await _geographyService.getVillages(_currentSelectedGramPanchayatId!);
+      } else if (_currentSelectedBlockId != null) {
+        _currentVillages = await _geographyService.getVillagesByBlock(_currentSelectedBlockId!);
       }
 
       if (!mounted) return;
@@ -1428,10 +1428,17 @@ class BeneficiaryRegistrationScreenState
     bool required = false,
     bool isLocked = false,
     bool disabled = false,
+    bool parentSelected = true,
   }) {
     final effectiveLabel = displayLabel ?? label;
-    final validIds = locations.map((item) => item.id).toSet();
-    final effectiveLocations = List<LocationModel>.from(locations);
+    final seenIds = <int>{};
+    final effectiveLocations = <LocationModel>[];
+    for (final item in locations) {
+      if (seenIds.add(item.id)) {
+        effectiveLocations.add(item);
+      }
+    }
+    final validIds = seenIds;
 
     if (selectedId != null && !validIds.contains(selectedId)) {
       effectiveLocations.add(
@@ -1539,6 +1546,14 @@ class BeneficiaryRegistrationScreenState
               return null;
             },
           ),
+          if (!loading && !isActuallyDisabled && parentSelected && effectiveLocations.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                context.tr('registration.master_data_unavailable'),
+                style: TextStyle(fontSize: 11, color: Colors.orange.shade800),
+              ),
+            ),
         ],
       ),
     );
@@ -1785,6 +1800,7 @@ class BeneficiaryRegistrationScreenState
             label: 'District',
             displayLabel: context.tr('registration.district'),
             locations: _districts,
+            parentSelected: _selectedStateId != null,
             selectedId: _selectedDistrictId,
             loading: _loadingDistricts,
             required: true,
@@ -1795,6 +1811,7 @@ class BeneficiaryRegistrationScreenState
             label: 'Block',
             displayLabel: context.tr('registration.block'),
             locations: _blocks,
+            parentSelected: _selectedDistrictId != null,
             selectedId: _selectedBlockId,
             loading: _loadingBlocks,
             isLocked: _assignedLocation?.hasAssignedBlock == true,
@@ -1804,6 +1821,7 @@ class BeneficiaryRegistrationScreenState
             label: 'Gram Panchayat',
             displayLabel: context.tr('registration.gram_panchayat'),
             locations: _gramPanchayats,
+            parentSelected: _selectedBlockId != null,
             selectedId: _selectedGramPanchayatId,
             loading: _loadingGramPanchayats,
             onChanged: _onGramPanchayatChanged,
@@ -1812,6 +1830,7 @@ class BeneficiaryRegistrationScreenState
             label: 'Village',
             displayLabel: context.tr('registration.village'),
             locations: _villages,
+            parentSelected: _selectedBlockId != null || _selectedGramPanchayatId != null,
             selectedId: _selectedVillageId,
             loading: _loadingVillages,
             onChanged: _onVillageChanged,
@@ -1905,6 +1924,7 @@ class BeneficiaryRegistrationScreenState
                 label: 'Current District',
                 displayLabel: context.tr('registration.district'),
                 locations: _currentDistricts,
+                parentSelected: _currentSelectedStateId != null,
                 selectedId: _currentSelectedDistrictId,
                 loading: _loadingCurrentDistricts,
                 required: !_sameAsPermanentAddress,
@@ -1915,6 +1935,7 @@ class BeneficiaryRegistrationScreenState
                 label: 'Current Block',
                 displayLabel: context.tr('registration.block'),
                 locations: _currentBlocks,
+                parentSelected: _currentSelectedDistrictId != null,
                 selectedId: _currentSelectedBlockId,
                 loading: _loadingCurrentBlocks,
                 disabled: _sameAsPermanentAddress,
@@ -1924,6 +1945,7 @@ class BeneficiaryRegistrationScreenState
                 label: 'Current Gram Panchayat',
                 displayLabel: context.tr('registration.gram_panchayat'),
                 locations: _currentGramPanchayats,
+                parentSelected: _currentSelectedBlockId != null,
                 selectedId: _currentSelectedGramPanchayatId,
                 loading: _loadingCurrentGramPanchayats,
                 disabled: _sameAsPermanentAddress,
@@ -1933,6 +1955,7 @@ class BeneficiaryRegistrationScreenState
                 label: 'Current Village',
                 displayLabel: context.tr('registration.village'),
                 locations: _currentVillages,
+                parentSelected: _currentSelectedBlockId != null || _currentSelectedGramPanchayatId != null,
                 selectedId: _currentSelectedVillageId,
                 loading: _loadingCurrentVillages,
                 disabled: _sameAsPermanentAddress,

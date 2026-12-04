@@ -1,4 +1,5 @@
 import '../models/eligible_scheme_model.dart';
+import 'document_matcher.dart';
 import 'eligibility_attributes_data.dart';
 import 'scheme_rules_data.dart';
 import 'schemes_catalog_data.dart';
@@ -17,6 +18,8 @@ class OfflineEligibilityEngine {
   final Map<String, EligibilityAttributeData> _attributes = {};
   final Map<int, List<SchemeRuleData>> _rulesByScheme = {};
   final List<Map<String, dynamic>> _schemesCatalog = [];
+  final Map<String, Map<String, double>> _lookupOrdinals = {};
+  final Map<String, Map<String, String>> _lookupLabels = {};
 
   OfflineEligibilityEngine({
     this.eligibleThreshold = 90,
@@ -24,6 +27,7 @@ class OfflineEligibilityEngine {
     List<SchemeRuleData>? customRules,
     List<EligibilityAttributeData>? customAttributes,
     List<Map<String, dynamic>>? customSchemes,
+    Map<String, dynamic>? customLookups,
   }) {
     final attrs = customAttributes ?? kBundledAttributes;
     for (final a in attrs) {
@@ -39,6 +43,38 @@ class OfflineEligibilityEngine {
 
     final rawCatalog = customSchemes ?? kBundledSchemes;
     _schemesCatalog.addAll(rawCatalog);
+
+    if (customLookups != null) {
+      customLookups.forEach((key, value) {
+        if (value is List) {
+          final Map<String, double> ordMap = {};
+          final Map<String, String> labelMap = {};
+          for (var i = 0; i < value.length; i++) {
+            final item = value[i];
+            if (item is Map) {
+              final code = item['code']?.toString().trim().toLowerCase() ?? '';
+              if (code.isNotEmpty) {
+                final numVal = item['numeric_value'] is num
+                    ? (item['numeric_value'] as num).toDouble()
+                    : (double.tryParse(item['numeric_value']?.toString() ?? '') ??
+                        i.toDouble());
+                ordMap[code] = numVal;
+                final lbl = item['label']?.toString().trim();
+                if (lbl != null && lbl.isNotEmpty) {
+                  labelMap[code] = lbl;
+                }
+              }
+            }
+          }
+          if (ordMap.isNotEmpty) {
+            _lookupOrdinals[key] = ordMap;
+          }
+          if (labelMap.isNotEmpty) {
+            _lookupLabels[key] = labelMap;
+          }
+        }
+      });
+    }
   }
 
   /// Builds and normalizes profile map from beneficiary fields.
@@ -137,11 +173,32 @@ class OfflineEligibilityEngine {
       'address_verification_status',
       'aadhaar_address_verification_status',
       'same_as_permanent_address',
+      'aadhaar_last4',
+      'aadhaar_hash',
+      'aadhaar_number',
+      'has_aadhaar',
+      'has_bank_account',
+      'vulnerability_group',
+      'marital_status',
+      'occupation',
+      'widow_status',
     ];
     for (final dk in directKeys) {
-      if (beneficiary.containsKey(dk) && !profile.containsKey(dk)) {
+      if (beneficiary.containsKey(dk) &&
+          !profile.containsKey(dk) &&
+          !DocumentMatcher.isUnknownSentinel(beneficiary[dk])) {
         profile[dk] = beneficiary[dk];
       }
+    }
+
+    // Preserve uploaded physical documents synced from beneficiary_documents
+    final rawUploadedDocs =
+        beneficiary['_uploaded_documents'] ?? beneficiary['uploaded_documents'];
+    if (rawUploadedDocs is List) {
+      profile['_uploaded_documents'] = rawUploadedDocs
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     }
 
     // 2c. Household Members and Child Roster
@@ -228,59 +285,82 @@ class OfflineEligibilityEngine {
     }
 
     // 4. Ration card & BPL derivation
-    if (profile['doc_ration_aay'] == 'Yes' ||
-        profile['doc_ration_phh'] == 'Yes' ||
-        (profile['ration_card_type'] != null &&
-            profile['ration_card_type'].toString().trim().toUpperCase() != 'NONE' &&
-            profile['ration_card_type'].toString().trim().isNotEmpty)) {
+    final bool isAayRation = toBool(profile['doc_ration_aay']);
+    final bool isPhhRation = toBool(profile['doc_ration_phh']);
+    final String rationTypeTrim =
+        (profile['ration_card_type'] ?? '').toString().trim();
+    if (isAayRation ||
+        isPhhRation ||
+        (rationTypeTrim.isNotEmpty &&
+            rationTypeTrim.toUpperCase() != 'NONE')) {
       profile['has_ration_card'] = 1;
       profile['bpl_status'] = 'Yes';
-      profile['ration_card_type'] ??=
-          (profile['doc_ration_aay'] == 'Yes') ? 'AAY' : 'PHH';
+      if (rationTypeTrim.isEmpty) {
+        profile['ration_card_type'] = isAayRation ? 'AAY' : 'PHH';
+      }
     } else if (profile['has_ration_card'] != null) {
       profile['has_ration_card'] = toBool(profile['has_ration_card']) ? 1 : 0;
+    } else if (rationTypeTrim.toUpperCase() == 'NONE') {
+      profile['has_ration_card'] = 0;
     }
 
-    // 4b. Aadhaar normalization & derivation
-    if (profile['has_aadhaar'] == null) {
+    // 4b. Aadhaar normalization & derivation (matching EligibilityEngine.php lines 243-257)
+    final parsedHasAadhaar = DocumentMatcher.parseTriStateBool(profile['has_aadhaar']);
+    if (profile['has_aadhaar'] == null ||
+        DocumentMatcher.isUnknownSentinel(profile['has_aadhaar'])) {
+      profile.remove('has_aadhaar');
       final rawNum = (beneficiary['aadhaar_number'] ??
               beneficiary['aadhaar_last4'] ??
-              profile['aadhaar_number'])
+              profile['aadhaar_number'] ??
+              profile['aadhaar_last4'])
           ?.toString()
           .replaceAll(RegExp(r'\D'), '') ??
           '';
-      final docAadhaar = (profile['doc_aadhaar'] ??
-              profile['doc_aadhaar_card'] ??
-              beneficiary['doc_aadhaar'])
-          ?.toString()
-          .toLowerCase()
-          .trim();
+      final rawHash = (beneficiary['aadhaar_hash'] ?? profile['aadhaar_hash'])
+              ?.toString()
+              .trim() ??
+          '';
+      final docAadhaarVal = profile['doc_aadhaar'] ??
+          profile['doc_aadhaar_card'] ??
+          beneficiary['doc_aadhaar'];
+      final docAadhaarBool = DocumentMatcher.parseTriStateBool(docAadhaarVal);
+      final docAadhaarStr = docAadhaarVal?.toString().toLowerCase().trim();
+      final docAadhaarCardBool = DocumentMatcher.parseTriStateBool(profile['doc_aadhaar_card']);
+      final phoneLinkedBool = DocumentMatcher.parseTriStateBool(profile['phone_aadhaar_linked']);
       if (rawNum.length == 12 ||
           rawNum.length == 4 ||
-          docAadhaar == 'yes' ||
-          docAadhaar == 'available' ||
-          profile['phone_aadhaar_linked'] == 'Yes') {
+          rawHash.isNotEmpty ||
+          docAadhaarBool == true ||
+          docAadhaarStr == 'available' ||
+          docAadhaarCardBool == true ||
+          phoneLinkedBool == true) {
         profile['has_aadhaar'] = 1;
-      } else if (docAadhaar == 'no') {
+      } else if (docAadhaarBool == false) {
         profile['has_aadhaar'] = 0;
       }
+    } else if (parsedHasAadhaar != null) {
+      profile['has_aadhaar'] = parsedHasAadhaar ? 1 : 0;
     } else {
       profile['has_aadhaar'] = toBool(profile['has_aadhaar']) ? 1 : 0;
     }
 
-    // 4c. Bank account normalization
-    if (profile['has_bank_account'] != null) {
-      profile['has_bank_account'] = toBool(profile['has_bank_account']) ? 1 : 0;
-    } else if (beneficiary['has_bank'] == true ||
-        beneficiary['has_bank_account'] == true ||
-        (beneficiary['answers'] is Map &&
-            beneficiary['answers']['has_bank_account'] != null)) {
-      final bVal = beneficiary['has_bank'] ??
-          beneficiary['has_bank_account'] ??
-          (beneficiary['answers'] is Map
-              ? beneficiary['answers']['has_bank_account']
-              : null);
-      profile['has_bank_account'] = toBool(bVal) ? 1 : 0;
+    // 4c. Bank account normalization:
+    // NULL, empty, Unknown, NA, N/A must NEVER be treated as Yes or No (PHP lines 259-266).
+    final rawBankCandidate = profile['has_bank_account'] ??
+        beneficiary['has_bank'] ??
+        beneficiary['has_bank_account'] ??
+        (beneficiary['answers'] is Map
+            ? beneficiary['answers']['has_bank_account']
+            : null);
+    if (DocumentMatcher.isUnknownSentinel(rawBankCandidate)) {
+      profile.remove('has_bank_account');
+    } else {
+      final parsedBank = DocumentMatcher.parseTriStateBool(rawBankCandidate);
+      if (parsedBank != null) {
+        profile['has_bank_account'] = parsedBank ? 1 : 0;
+      } else {
+        profile.remove('has_bank_account');
+      }
     }
 
     // 4d. Certificates normalization
@@ -315,7 +395,7 @@ class OfflineEligibilityEngine {
     }
 
     // 6. Disability card
-    if (profile['doc_disability_card'] == 'Yes') {
+    if (toBool(profile['doc_disability_card'])) {
       profile['has_disability'] = 1;
     }
 
@@ -404,22 +484,99 @@ class OfflineEligibilityEngine {
     }
 
     // Aadhaar
-    if (p['has_aadhaar'] != null) {
+    if (p['has_aadhaar'] != null && !DocumentMatcher.isUnknownSentinel(p['has_aadhaar'])) {
       p['has_aadhaar'] = toBool(p['has_aadhaar']) ? 1 : 0;
-    } else if (p['aadhaar_number'] != null &&
-        p['aadhaar_number'].toString().replaceAll(RegExp(r'\D'), '').length == 12) {
-      p['has_aadhaar'] = 1;
+    } else {
+      p.remove('has_aadhaar');
+      final aNum = (p['aadhaar_number'] ?? p['aadhaar_last4'])
+          ?.toString()
+          .replaceAll(RegExp(r'\D'), '') ??
+          '';
+      final aHash = (p['aadhaar_hash'] ?? '').toString().trim();
+      if (aNum.length == 12 || aNum.length == 4 || aHash.isNotEmpty) {
+        p['has_aadhaar'] = 1;
+      }
     }
 
-    // Bank Account
+    // Bank Account: unset Unknown / NA / N/A / NULL matching PHP EligibilityEngine::applyDerived
     if (p['has_bank_account'] != null) {
-      p['has_bank_account'] = toBool(p['has_bank_account']) ? 1 : 0;
+      if (DocumentMatcher.isUnknownSentinel(p['has_bank_account'])) {
+        p.remove('has_bank_account');
+      } else {
+        final parsedBank = DocumentMatcher.parseTriStateBool(p['has_bank_account']);
+        if (parsedBank != null) {
+          p['has_bank_account'] = parsedBank ? 1 : 0;
+        } else {
+          p.remove('has_bank_account');
+        }
+      }
+    }
+
+    // Retired questionnaire answer derivations (matching PHP Beneficiary::deriveRetiredAnswers)
+    final msRaw = p['marital_status']?.toString().trim().toUpperCase() ?? '';
+    if (msRaw.isNotEmpty && !p.containsKey('widow_status')) {
+      p['widow_status'] = (msRaw == 'WIDOWED' || msRaw == 'WIDOW') ? 1 : 0;
+    }
+
+    final vgRaw = p['vulnerability_group']?.toString().trim() ?? '';
+    if (vgRaw.isNotEmpty) {
+      final groups = vgRaw
+          .split(',')
+          .map((e) => e.trim().toUpperCase())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      p['is_orphan'] ??= groups.contains('ORPHAN') ? 1 : 0;
+      p['violence_survivor'] ??= groups.contains('VIOLENCE') ? 1 : 0;
+    }
+
+    final occRaw = p['occupation']?.toString().trim().toUpperCase() ?? '';
+    if (occRaw.isNotEmpty) {
+      if (occRaw == 'GOVT_JOB') {
+        p['govt_employee'] ??= 1;
+      }
+      p['is_student'] ??= occRaw == 'STUDENT' ? 1 : 0;
+      const workerMap = <String, String>{
+        'AGRI_LABOUR': 'AGRI',
+        'CONSTRUCTION': 'BOCW',
+        'DOMESTIC': 'DOMESTIC',
+        'STREET_VENDOR': 'VENDOR',
+        'ARTISAN': 'WEAVER',
+        'WEAVER': 'WEAVER',
+        'DAILY_WAGE': 'INFORMAL',
+        'UNORGANISED': 'INFORMAL',
+        'FISHERMAN': 'INFORMAL',
+        'SELF_EMPLOYED': 'SELF_EMP',
+        'SMALL_BUSINESS': 'SELF_EMP',
+        'TRADER': 'SELF_EMP',
+      };
+      final mappedWorker = workerMap[occRaw];
+      if (mappedWorker != null) {
+        p['worker_category'] ??= mappedWorker;
+      }
+      if (occRaw == 'WEAVER') {
+        p['handloom_weaver'] ??= 1;
+      }
     }
 
     // Transgender
     if (p['gender'] != null) {
       final g = p['gender'].toString().trim().toLowerCase();
       p['is_transgender'] = (g == 'other') ? 1 : 0;
+    }
+
+    // Permanent / Current domicile alignment matching EligibilityEngine.php
+    final st1 = p['state_id'] is num
+        ? (p['state_id'] as num).toInt()
+        : int.tryParse(p['state_id']?.toString() ?? '');
+    final d1 = p['district_id'] is num
+        ? (p['district_id'] as num).toInt()
+        : int.tryParse(p['district_id']?.toString() ?? '');
+    if (st1 != null) p['permanent_state_id'] ??= st1;
+    if (d1 != null) p['permanent_district_id'] ??= d1;
+
+    if (toBool(p['same_as_permanent_address'])) {
+      if (st1 != null) p['current_state_id'] = st1;
+      if (d1 != null) p['current_district_id'] = d1;
     }
 
     // Residence state list (both states supported for either_state and both_states)
@@ -532,10 +689,8 @@ class OfflineEligibilityEngine {
 
     if (children.isEmpty) {
       final hasChildren = profile['has_children'];
-      final bool definitelyNoChildren = hasChildren == 0 ||
-          hasChildren == 'No' ||
-          hasChildren == false ||
-          hasChildren == '0';
+      final hasChildLower = hasChildren?.toString().trim().toLowerCase();
+      final bool definitelyNoChildren = hasChildren == 0 || hasChildren == false || hasChildLower == 'no' || hasChildLower == '0' || hasChildLower == 'false';
       final status = definitelyNoChildren ? notEligible : verify;
 
       return [
@@ -636,43 +791,55 @@ class OfflineEligibilityEngine {
     return [best ?? allOutcomes.first];
   }
 
-  /// Evaluates all applicable schemes for the given beneficiary profile.
-  /// Enriches an evaluation outcome with scheme catalog document requirements
+  /// Reconciles scheme-level `scheme_documents` (available & missing) with rule-level
+  /// document requirements using canonical document identities, matching PHP
+  /// `EligibleSchemesService::fetchSchemeDocumentsMap` + `reconcileTopMissingDocuments`.
+  ///
+  /// Preserves exact `eligibility_status` determined by `EligibilityEngine` rules.
   Map<String, dynamic> enrichWithSchemeDocuments(
     Map<String, dynamic> scheme,
-    Map<String, dynamic> outcome,
-  ) {
-    final docs = scheme['documents'] as List? ?? [];
-    if (docs.isEmpty) return outcome;
+    Map<String, dynamic> outcome, {
+    Map<String, dynamic> profile = const {},
+  }) {
+    final uploadedDocs = (profile['_uploaded_documents'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
 
-    final available = (outcome['available_documents'] as List? ?? [])
-        .map((e) => e.toString().toLowerCase().trim())
-        .toSet();
-    final missing = List<String>.from(
-      (outcome['missing_documents'] as List? ?? []).map((e) => e.toString()),
+    final ruleMissingNames = (outcome['missing_documents'] as List? ?? [])
+        .map((e) => e.toString())
+        .toList();
+    final ruleAvailableNames = (outcome['available_documents'] as List? ?? [])
+        .map((e) => e.toString())
+        .toList();
+
+    final docsResult = DocumentMatcher.buildSchemeDocuments(
+      scheme: scheme,
+      profile: profile,
+      uploadedDocs: uploadedDocs,
     );
-    final missingLower = missing.map((e) => e.toLowerCase().trim()).toSet();
 
-    for (final d in docs) {
-      if (d is Map && (d['is_mandatory'] == true || d['is_mandatory'] == 1)) {
-        final dName = (d['document_name'] ?? d['name'])?.toString() ?? '';
-        final dLower = dName.toLowerCase().trim();
-        if (dLower.isNotEmpty && !available.contains(dLower)) {
-          if (!missingLower.contains(dLower)) {
-            missing.add(dName);
-            missingLower.add(dLower);
-          }
-        }
-      }
-    }
+    final reconciledTopMissing = (scheme['documents'] is List && (scheme['documents'] as List).isNotEmpty)
+        ? DocumentMatcher.reconcileTopMissingDocuments(
+            ruleMissingNames: ruleMissingNames,
+            availableDocuments: docsResult.availableDocuments,
+            missingDocumentItems: docsResult.missingDocuments,
+            ruleAvailableNames: ruleAvailableNames,
+          )
+        : DocumentMatcher.reconcileTopMissingDocuments(
+            ruleMissingNames: ruleMissingNames,
+            availableDocuments: const [],
+            missingDocumentItems: const [],
+            ruleAvailableNames: ruleAvailableNames,
+          );
 
-    outcome['missing_documents'] = missing;
-    outcome['missing_doc_count'] = missing.length;
-
-    if (outcome['eligibility_status'] == eligible && missing.isNotEmpty) {
-      outcome['eligibility_status'] = potential;
-      outcome['match_percent'] = 100.0;
-    }
+    outcome['scheme_documents'] = {
+      'available_documents': docsResult.availableDocuments,
+      'missing_documents': docsResult.missingDocuments,
+    };
+    outcome['rule_missing_doc_count'] = ruleMissingNames.length;
+    outcome['missing_documents'] = reconciledTopMissing;
+    outcome['missing_doc_count'] = reconciledTopMissing.length;
 
     return outcome;
   }
@@ -695,94 +862,33 @@ class OfflineEligibilityEngine {
     final catalog = availableSchemes ?? _schemesCatalog;
     final applicable = _filterApplicableSchemes(catalog, stateId, currentStateId);
 
+    final allModels = evaluateAllOutcomes(
+      beneficiaryRaw,
+      availableSchemes: applicable,
+      prebuiltProfile: profile,
+    );
+
     final List<EligibleSchemeModel> eligibleList = [];
     final List<EligibleSchemeModel> potentialList = [];
     int verifyCount = 0;
     int notEligibleCount = 0;
 
-    for (final scheme in applicable) {
-      final schemeId = (scheme['id'] as num?)?.toInt() ?? 0;
-      final rules = _getRulesForScheme(scheme, schemeId);
-
-      if (isChildScopedScheme(rules, scheme)) {
-        final childOutcomes = evaluateSchemeForChildren(profile, schemeId, rules);
-        for (var outcome in childOutcomes) {
-          outcome = enrichWithSchemeDocuments(scheme, outcome);
-          final status = outcome['eligibility_status'] as String;
-          final model = _formatSchemeMatch(scheme, outcome);
-
-          if (status == eligible) {
-            eligibleList.add(model);
-          } else if (status == potential) {
-            potentialList.add(model);
-          } else if (status == verify) {
-            verifyCount++;
-          } else {
-            notEligibleCount++;
-          }
-        }
+    for (final model in allModels) {
+      if (model.eligibilityStatus == eligible) {
+        eligibleList.add(model);
+      } else if (model.eligibilityStatus == potential) {
+        potentialList.add(model);
+      } else if (model.eligibilityStatus == verify) {
+        verifyCount++;
       } else {
-        var outcome = evaluateScheme(profile, schemeId, rules);
-        outcome = enrichWithSchemeDocuments(scheme, outcome);
-        final status = outcome['eligibility_status'] as String;
-        final model = _formatSchemeMatch(scheme, outcome);
-
-        if (status == eligible) {
-          eligibleList.add(model);
-        } else if (status == potential) {
-          potentialList.add(model);
-        } else if (status == verify) {
-          verifyCount++;
-        } else {
-          notEligibleCount++;
-        }
+        notEligibleCount++;
       }
     }
 
-    // Deterministic 5-level sort parity:
-    // 1. Status: Eligible (0) > Potentially Eligible (1) > Needs Verification (2) > Not Eligible (3)
-    // 2. Potentially Eligible tie-break: fewest missing documents first (ASC)
-    // 3. Priority: non-null first, then priority ID / rank ASC
-    // 4. Scheme ID: ascending
-    // 5. Member ID: ascending
-    int compareMatches(EligibleSchemeModel a, EligibleSchemeModel b) {
-      int statusRank(String s) {
-        final lower = s.trim().toLowerCase();
-        if (lower == 'eligible') return 0;
-        if (lower.contains('potential')) return 1;
-        if (lower.contains('verify') || lower.contains('needs')) return 2;
-        return 3;
-      }
-
-      final cmp = statusRank(a.eligibilityStatus).compareTo(statusRank(b.eligibilityStatus));
-      if (cmp != 0) return cmp;
-
-      if (a.isPotentiallyEligible && b.isPotentiallyEligible) {
-        final docCmp = a.missingDocCount.compareTo(b.missingDocCount);
-        if (docCmp != 0) return docCmp;
-      }
-
-      final aPriority = (a.priority['id'] as num?)?.toInt() ?? (a.priority['rank'] as num?)?.toInt();
-      final bPriority = (b.priority['id'] as num?)?.toInt() ?? (b.priority['rank'] as num?)?.toInt();
-
-      if (aPriority == null && bPriority != null) return 1;
-      if (aPriority != null && bPriority == null) return -1;
-      if (aPriority != null && bPriority != null && aPriority != bPriority) {
-        return aPriority.compareTo(bPriority);
-      }
-
-      final schemeCmp = (a.schemeId ?? 0).compareTo(b.schemeId ?? 0);
-      if (schemeCmp != 0) return schemeCmp;
-
-      return a.memberId.compareTo(b.memberId);
-    }
-
-    eligibleList.sort(compareMatches);
-    potentialList.sort(compareMatches);
-
-    final int totalEvaluated = applicable.length;
     final int eligibleCount = eligibleList.length;
     final int potentialCount = potentialList.length;
+    final int totalEvaluated =
+        eligibleCount + potentialCount + verifyCount + notEligibleCount;
 
     final beneficiarySummary = {
       'id': beneficiaryRaw['id'] ?? beneficiaryRaw['server_id'] ?? 0,
@@ -817,9 +923,86 @@ class OfflineEligibilityEngine {
     );
   }
 
+  /// Evaluates and returns ALL applicable scheme outcomes sorted deterministically
+  /// across all four statuses (Eligible, Potentially Eligible, Needs Verification, Not Eligible).
+  List<EligibleSchemeModel> evaluateAllOutcomes(
+    Map<String, dynamic> beneficiaryRaw, {
+    List<Map<String, dynamic>>? availableSchemes,
+    Map<String, dynamic>? prebuiltProfile,
+  }) {
+    final profile = prebuiltProfile ?? buildProfile(beneficiaryRaw);
+
+    final int? stateId = profile['state_id'] != null
+        ? ((profile['state_id'] as num?)?.toInt() ??
+            int.tryParse(profile['state_id'].toString()))
+        : null;
+    final int? currentStateId = profile['current_state_id'] != null
+        ? ((profile['current_state_id'] as num?)?.toInt() ??
+            int.tryParse(profile['current_state_id'].toString()))
+        : null;
+
+    final catalog = availableSchemes ?? _schemesCatalog;
+    final applicable = _filterApplicableSchemes(catalog, stateId, currentStateId);
+
+    final List<EligibleSchemeModel> allModels = [];
+    for (final scheme in applicable) {
+      final schemeId = (scheme['id'] as num?)?.toInt() ?? 0;
+      final rules = _getRulesForScheme(scheme, schemeId);
+
+      if (isChildScopedScheme(rules, scheme)) {
+        final childOutcomes = evaluateSchemeForChildren(profile, schemeId, rules);
+        for (var outcome in childOutcomes) {
+          outcome = enrichWithSchemeDocuments(scheme, outcome, profile: profile);
+          allModels.add(_formatSchemeMatch(scheme, outcome));
+        }
+      } else {
+        var outcome = evaluateScheme(profile, schemeId, rules);
+        outcome = enrichWithSchemeDocuments(scheme, outcome, profile: profile);
+        allModels.add(_formatSchemeMatch(scheme, outcome));
+      }
+    }
+
+    int statusRank(String s) {
+      final lower = s.trim().toLowerCase();
+      if (lower == 'eligible') return 0;
+      if (lower.contains('potential')) return 1;
+      if (lower.contains('verify') || lower.contains('needs')) return 2;
+      return 3;
+    }
+
+    allModels.sort((a, b) {
+      final cmp = statusRank(a.eligibilityStatus)
+          .compareTo(statusRank(b.eligibilityStatus));
+      if (cmp != 0) return cmp;
+
+      if (a.isPotentiallyEligible && b.isPotentiallyEligible) {
+        final docCmp = a.missingDocCount.compareTo(b.missingDocCount);
+        if (docCmp != 0) return docCmp;
+      }
+
+      final aPriority =
+          (a.priority['id'] as num?)?.toInt() ?? (a.priority['rank'] as num?)?.toInt();
+      final bPriority =
+          (b.priority['id'] as num?)?.toInt() ?? (b.priority['rank'] as num?)?.toInt();
+
+      if (aPriority == null && bPriority != null) return 1;
+      if (aPriority != null && bPriority == null) return -1;
+      if (aPriority != null && bPriority != null && aPriority != bPriority) {
+        return aPriority.compareTo(bPriority);
+      }
+
+      final schemeCmp = (a.schemeId ?? 0).compareTo(b.schemeId ?? 0);
+      if (schemeCmp != 0) return schemeCmp;
+
+      return a.memberId.compareTo(b.memberId);
+    });
+
+    return allModels;
+  }
+
   /// Extracts rule list from a scheme object or from bundled rules
   List<SchemeRuleData> _getRulesForScheme(Map<String, dynamic> scheme, int schemeId) {
-    if (scheme['rules'] is List && (scheme['rules'] as List).isNotEmpty) {
+    if (scheme.containsKey('rules') && scheme['rules'] is List) {
       final rawRules = scheme['rules'] as List;
       final List<SchemeRuleData> list = [];
       for (final r in rawRules) {
@@ -1002,41 +1185,24 @@ class OfflineEligibilityEngine {
         lower == 'has_domicile_certificate';
   }
 
-  /// Returns user-friendly name for a required document.
+  /// Returns user-friendly name for a required document matching PHP `EligibilityEngine::cleanDocumentLabel`.
   String documentLabel(String key) {
     final lower = key.trim().toLowerCase();
-    if (lower == 'address_verification_status') return 'Address Proof / Verification';
-    if (lower == 'aadhaar_address_verification_status') return 'Aadhaar Address Verification';
-    if (lower == 'address_proof') return 'Address Proof';
-    if (lower == 'doc_domicile_certificate' || lower == 'has_domicile_certificate') {
-      return 'Domicile / Residence Certificate';
-    }
+    final known = DocumentMatcher.knownAttributeLabels[lower];
+    if (known != null) return known;
 
-    final attr = _attributes[key];
-    if (attr != null && attr.label.isNotEmpty) {
-      final label = attr.label.trim();
-      if (key == 'has_aadhaar') return 'Aadhaar Card';
-      if (key == 'has_bank_account') return 'Bank Account';
-      if (key == 'bank_aadhaar_linked') return 'Aadhaar-linked Bank Account';
-      if (key == 'has_ration_card') return 'Ration Card';
-      if (label.endsWith(' Available')) {
-        return label.substring(0, label.length - 10).trim();
-      }
-      return label;
+    var label = attributeLabel(key).trim();
+    if (label.startsWith('Holds ')) {
+      label = label.substring(6);
     }
-    if (key == 'has_caste_certificate' || key == 'doc_caste') return 'Caste Certificate';
-    if (key == 'has_income_certificate' || key == 'doc_income') return 'Income Certificate';
-    if (key == 'has_disability_certificate' || key == 'doc_disability_card') return 'Disability Certificate / UDID';
-    if (key == 'doc_domicile') return 'Domicile Certificate';
-    return attributeLabel(key);
+    if (label.endsWith(' Available')) {
+      label = label.substring(0, label.length - 10);
+    }
+    return label.trim();
   }
 
-  /// Evaluates the AND-ed rules of one group using Deterministic Two-Tier Matching:
-  /// Tier 1: Core Qualification Gate (Age, Gender, Income, Caste, Location, etc.)
-  ///         ALL qualification conditions MUST be 100% satisfied. If ANY fails -> NOT ELIGIBLE.
-  /// Tier 2: Document Gate (Certificates, Aadhaar, Bank Account, Ration Card, etc.)
-  ///         If ALL qualification rules pass and all documents are available -> ELIGIBLE (100%).
-  ///         If ALL qualification rules pass but documents are missing -> POTENTIALLY ELIGIBLE.
+  /// Evaluates the AND-ed rules of one group using Deterministic Two-Tier Matching
+  /// and canonical document deduplication (Missing = Required - Available).
   Map<String, dynamic> evaluateGroup(
     Map<String, dynamic> profile,
     List<SchemeRuleData> rules,
@@ -1044,8 +1210,8 @@ class OfflineEligibilityEngine {
     final List<Map<String, dynamic>> passed = [];
     final List<Map<String, dynamic>> failed = [];
     final List<Map<String, dynamic>> unknown = [];
-    final List<String> missingDocuments = [];
-    final List<String> availableDocuments = [];
+    final Map<String, String> missingByCanon = {};
+    final Map<String, String> availableByCanon = {};
 
     bool qualificationFailed = false;
     bool qualificationUnknown = false;
@@ -1059,47 +1225,53 @@ class OfflineEligibilityEngine {
       final expected = describeExpectation(rule);
       final isDoc = isDocumentAttribute(key);
 
-      // Check for missing/unrecorded value
       final isUnrecorded = (value == null || value.toString().trim().isEmpty);
 
       if (isDoc) {
-        // Document / Certificate requirement evaluation
         final docName = documentLabel(key);
+        final canonKey = DocumentMatcher.canonicalAttributeKey(key);
         if (rule.operator != 'is_set' && rule.operator != 'not_set' && isUnrecorded) {
-          missingDocuments.add(docName);
+          if (docName.isNotEmpty) {
+            missingByCanon.putIfAbsent(canonKey, () => docName);
+          }
           unknown.add({
             'attribute': key,
             'label': label,
             'expected': expected,
-            'message': '$docName is not available or recorded',
+            'message': '$label has not been recorded for this beneficiary',
             'rule': rule.description,
+            'mandatory': rule.isMandatory,
             'is_document': true,
           });
         } else if (testRule(value, rule)) {
-          availableDocuments.add(docName);
+          if (docName.isNotEmpty) {
+            availableByCanon.putIfAbsent(canonKey, () => docName);
+          }
           passed.add({
             'attribute': key,
             'label': label,
             'actual': displayValue(key, value),
             'expected': expected,
-            'message': '$docName is available',
+            'message': '$label is ${displayValue(key, value)}',
             'rule': rule.description,
             'is_document': true,
           });
         } else {
-          missingDocuments.add(docName);
+          if (docName.isNotEmpty) {
+            missingByCanon.putIfAbsent(canonKey, () => docName);
+          }
           failed.add({
             'attribute': key,
             'label': label,
             'actual': displayValue(key, value),
             'expected': expected,
-            'message': '$docName is missing or required: $expected',
+            'message': '$label is ${displayValue(key, value)}, but the scheme requires $expected',
             'rule': rule.description,
+            'mandatory': rule.isMandatory,
             'is_document': true,
           });
         }
       } else {
-        // Core Qualification Criterion evaluation (Age, Gender, Income, Caste, State, etc.)
         qualificationCount++;
         if (rule.operator != 'is_set' && rule.operator != 'not_set' && isUnrecorded) {
           qualificationUnknown = true;
@@ -1127,7 +1299,6 @@ class OfflineEligibilityEngine {
             'is_document': false,
           });
         } else {
-          // Qualification condition NOT MET! (e.g. age mismatch, income too high, gender mismatch)
           qualificationFailed = true;
           failed.add({
             'attribute': key,
@@ -1143,7 +1314,12 @@ class OfflineEligibilityEngine {
       }
     }
 
-    // Determine Status
+    // Canonical deduplication: Missing = Required - Available; never appear in both.
+    missingByCanon.removeWhere((canonKey, _) => availableByCanon.containsKey(canonKey));
+    final uniqueMissing = missingByCanon.values.where((v) => v.isNotEmpty).toSet().toList();
+    final uniqueAvailable = availableByCanon.values.where((v) => v.isNotEmpty).toSet().toList();
+
+    // Deterministic Two-Tier Grading: Canonical Model 1
     String status;
     double percent;
 
@@ -1153,16 +1329,13 @@ class OfflineEligibilityEngine {
     } else if (qualificationUnknown) {
       status = verify;
       percent = 0.0;
-    } else if (missingDocuments.isNotEmpty) {
+    } else if (uniqueMissing.isNotEmpty) {
       status = potential;
       percent = 100.0;
     } else {
       status = eligible;
       percent = 100.0;
     }
-
-    final uniqueMissing = missingDocuments.toSet().toList();
-    final uniqueAvailable = availableDocuments.toSet().where((d) => !uniqueMissing.contains(d)).toList();
 
     return {
       'status': status,
@@ -1182,8 +1355,8 @@ class OfflineEligibilityEngine {
     };
   }
 
-  /// Prefer a group with higher status: Eligible > Potentially Eligible > Needs Verification > Not Eligible.
-  /// For Potentially Eligible, tie-break on FEWER missing documents.
+  /// Prefer a group with higher status, fewer missing docs (when Potentially Eligible),
+  /// higher match percentage, or fewer unknowns (matches PHP `EligibilityEngine::isBetter`).
   bool _isBetter(Map<String, dynamic> candidate, Map<String, dynamic> current) {
     int statusRank(String s) {
       if (s == eligible) return 3;
@@ -1199,7 +1372,6 @@ class OfflineEligibilityEngine {
       return cRank > currRank;
     }
 
-    // Both are Potentially Eligible: tie-break on FEWER missing documents
     if (cRank == 2) {
       final cMissing = (candidate['missing_doc_count'] as int? ?? 0);
       final currMissing = (current['missing_doc_count'] as int? ?? 0);
@@ -1208,7 +1380,18 @@ class OfflineEligibilityEngine {
       }
     }
 
-    // Tie-break on more passed qualification rules
+    final cPct = (candidate['percent'] as num?)?.toDouble() ?? 0.0;
+    final currPct = (current['percent'] as num?)?.toDouble() ?? 0.0;
+    if ((cPct - currPct).abs() > 0.001) {
+      return cPct > currPct;
+    }
+
+    final cUnknown = (candidate['unknown'] as List? ?? const []).length;
+    final currUnknown = (current['unknown'] as List? ?? const []).length;
+    if (cUnknown != currUnknown) {
+      return cUnknown < currUnknown;
+    }
+
     final cPassed = (candidate['passed_qualification_count'] as int? ?? 0);
     final currPassed = (current['passed_qualification_count'] as int? ?? 0);
     return cPassed > currPassed;
@@ -1224,7 +1407,12 @@ class OfflineEligibilityEngine {
     final op = rule.operator;
     final attrKey = rule.attributeKey;
     final attr = _attributes[attrKey];
-    final String type = attr?.dataType ?? 'string';
+    final String type = attr?.dataType ??
+        (attrKey == 'child_age'
+            ? 'int'
+            : (attrKey == 'child_is_student' || attrKey == 'child_is_disabled')
+                ? 'bool'
+                : 'string');
 
     final v1 = rule.value1;
     final v2 = rule.value2;
@@ -1260,14 +1448,24 @@ class OfflineEligibilityEngine {
       }
     }
 
-    // Strictly numeric comparison for integers, counts, ages, decimals
+    // Strictly numeric comparison for integers, counts, ages, decimals.
+    // Never coerce explicit bool/date/set/enum attributes (e.g. has_bank_account containing 'count').
+    final bool hasKnownNonNumericType =
+        (attr != null && type != 'int' && type != 'decimal') ||
+            type == 'bool' ||
+            type == 'date' ||
+            type == 'set';
     final bool isNumeric = type == 'int' ||
         type == 'decimal' ||
-        attrKey.contains('count') ||
-        attrKey.contains('age') ||
-        attrKey == 'total_children' ||
-        attrKey == 'annual_income' ||
-        (double.tryParse(value.toString()) != null && v1 != null && double.tryParse(v1) != null);
+        (!hasKnownNonNumericType &&
+            (attrKey.endsWith('_count') ||
+                attrKey == 'age' ||
+                attrKey.endsWith('_age') ||
+                attrKey == 'total_children' ||
+                attrKey == 'annual_income' ||
+                (double.tryParse(value.toString()) != null &&
+                    v1 != null &&
+                    double.tryParse(v1) != null)));
 
     if (isNumeric) {
       final double? actual = double.tryParse(value.toString());
@@ -1405,8 +1603,34 @@ class OfflineEligibilityEngine {
         return lowerList.contains(actual);
       case 'not_in':
         return !lowerList.contains(actual);
+      case 'gt':
+      case 'gte':
+      case 'lt':
+      case 'lte':
+      case 'between':
+        return _compareOrdinal(actual, rule, op);
       default:
         return false;
+    }
+  }
+
+  bool _compareOrdinal(String actual, SchemeRuleData rule, String op) {
+    final lookupKey = _attributes[rule.attributeKey]?.lookupKey;
+    if (lookupKey == null || lookupKey.isEmpty) return false;
+    final ordinals = _lookupOrdinals[lookupKey];
+    if (ordinals == null) return false;
+    final a = ordinals[actual];
+    final b = ordinals[(rule.value1 ?? '').trim().toLowerCase()];
+    if (a == null || b == null) return false;
+    switch (op) {
+      case 'gt': return a > b;
+      case 'gte': return a >= b;
+      case 'lt': return a < b;
+      case 'lte': return a <= b;
+      case 'between':
+        final c = ordinals[(rule.value2 ?? '').trim().toLowerCase()];
+        return c != null && a >= b && a <= c;
+      default: return false;
     }
   }
 
@@ -1415,7 +1639,7 @@ class OfflineEligibilityEngine {
     if (val == null) return false;
     if (val is bool) return val;
     final s = val.toString().trim().toLowerCase();
-    return s == '1' || s == 'true' || s == 'yes';
+    return s == '1' || s == 'true' || s == 'yes' || s == 'y' || s == 'on';
   }
 
   String attributeLabel(String key) {
@@ -1424,8 +1648,21 @@ class OfflineEligibilityEngine {
 
   String displayValue(String key, dynamic value) {
     if (value == null || value.toString().trim().isEmpty) return 'Not recorded';
-    if (key == 'has_aadhaar' || key == 'has_bank_account' || key == 'has_ration_card') {
-      return toBool(value) ? 'Available' : 'Not available';
+    final attr = _attributes[key];
+    if (attr != null && attr.dataType == 'bool') {
+      return toBool(value) ? 'Yes' : 'No';
+    }
+    if (key == 'has_aadhaar' ||
+        key == 'has_bank_account' ||
+        key == 'has_ration_card' ||
+        key.startsWith('has_') ||
+        key.startsWith('doc_')) {
+      return toBool(value) ? 'Yes' : 'No';
+    }
+    if (attr != null && attr.lookupKey != null && attr.lookupKey!.isNotEmpty) {
+      final labels = _lookupLabels[attr.lookupKey!];
+      final mapped = labels?[value.toString().trim().toLowerCase()];
+      if (mapped != null && mapped.isNotEmpty) return mapped;
     }
     return value.toString();
   }
@@ -1600,26 +1837,56 @@ class OfflineEligibilityEngine {
         .map((e) => e.toString())
         .toList();
 
-    final List<SchemeDocumentItem> missingDocItems = missingDocs.map((docName) {
-      return SchemeDocumentItem(
-        documentName: docName,
-        isMandatory: true,
-        isAvailable: false,
-      );
-    }).toList();
+    final schemeDocsMap = outcome['scheme_documents'] is Map
+        ? outcome['scheme_documents'] as Map
+        : null;
 
-    final List<SchemeDocumentItem> availableDocItems = (outcome['available_documents'] as List? ?? [])
-        .map((e) => SchemeDocumentItem(
-              documentName: e.toString(),
-              isMandatory: true,
-              isAvailable: true,
-            ))
-        .toList();
+    final List<SchemeDocumentItem> rawAvailableItems =
+        schemeDocsMap != null && schemeDocsMap['available_documents'] is List
+            ? List<SchemeDocumentItem>.from(
+                schemeDocsMap['available_documents'] as List,
+              )
+            : (outcome['available_documents'] as List? ?? [])
+                .map((e) {
+                  final name = e.toString();
+                  final code = DocumentMatcher.canonicalCode('', name);
+                  return SchemeDocumentItem(
+                    code: code,
+                    documentName: DocumentMatcher.displayNameForSchemeDoc(code, name),
+                    isMandatory: true,
+                    isAvailable: true,
+                  );
+                })
+                .toList();
+
+    final List<SchemeDocumentItem> rawMissingItems =
+        schemeDocsMap != null && schemeDocsMap['missing_documents'] is List
+            ? List<SchemeDocumentItem>.from(
+                schemeDocsMap['missing_documents'] as List,
+              )
+            : missingDocs.map((docName) {
+                final code = DocumentMatcher.canonicalCode('', docName);
+                return SchemeDocumentItem(
+                  code: code,
+                  documentName: DocumentMatcher.displayNameForSchemeDoc(code, docName),
+                  isMandatory: true,
+                  isAvailable: false,
+                );
+              }).toList();
+
+    final normDocs = DocumentMatcher.normalizeModelDocuments(
+      availableDocuments: rawAvailableItems,
+      missingDocumentItems: rawMissingItems,
+      missingDocuments: missingDocs,
+    );
+    final List<SchemeDocumentItem> availableDocItems = normDocs.availableDocuments;
+    final List<SchemeDocumentItem> missingDocItems = normDocs.missingDocumentItems;
 
     final int memberId = (outcome['member_id'] as num?)?.toInt() ?? 0;
     final String? memberName = outcome['member_name']?.toString();
     final bool isChildSpecific = outcome['is_child_specific'] == true || memberId > 0;
-    final int missingDocCount = (outcome['missing_doc_count'] as num?)?.toInt() ?? missingDocs.length;
+    final List<String> reconciledMissing = normDocs.missingDocuments;
+    final int missingDocCount = reconciledMissing.length;
 
     return EligibleSchemeModel(
       matchId: null,
@@ -1653,7 +1920,7 @@ class OfflineEligibilityEngine {
       passedReasons: passedReasons,
       failedReasons: failedReasons,
       unknownReasons: unknownReasons,
-      missingDocuments: missingDocs,
+      missingDocuments: reconciledMissing,
       missingDocumentItems: missingDocItems,
       availableDocuments: availableDocItems,
       benefit: benefit,

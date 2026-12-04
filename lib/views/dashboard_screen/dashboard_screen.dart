@@ -79,6 +79,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     if (index == 1) {
       _beneficiariesKey.currentState?.refreshBeneficiaries();
+    } else if (index == 3 && previousTab == 3) {
+      _supportKey.currentState?.refreshSupportContact();
     }
   }
 
@@ -515,6 +517,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int _selectedTab = 0;
   String _selectedPeriod = 'This Month';
+  final GlobalKey<SupportScreenState> _supportKey = GlobalKey<SupportScreenState>();
   final GlobalKey<BeneficiariesScreenState> _beneficiariesKey =
       GlobalKey<BeneficiariesScreenState>();
 
@@ -547,7 +550,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         _buildHomeContent(),
                         BeneficiariesScreen(key: _beneficiariesKey),
                         const SchemesScreen(),
-                        const SupportScreen(),
+                        SupportScreen(
+                          key: _supportKey,
+                          isActive: _selectedTab == 3,
+                        ),
                       ],
                     ),
                   ),

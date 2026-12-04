@@ -13,6 +13,8 @@ class EligibleSchemesViewModel extends ChangeNotifier {
 
   bool _isLoading = false;
   bool _isShowingCachedData = false;
+  bool _isOfflineEvaluated = false;
+  bool _isOutdatedFallback = false;
   String? _error;
   EligibleSchemesResponse? _result;
 
@@ -25,6 +27,8 @@ class EligibleSchemesViewModel extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   bool get isShowingCachedData => _isShowingCachedData;
+  bool get isOfflineEvaluated => _isOfflineEvaluated;
+  bool get isOutdatedFallback => _isOutdatedFallback;
   String? get error => _error;
   EligibleSchemesResponse? get result => _result;
 
@@ -94,6 +98,8 @@ class EligibleSchemesViewModel extends ChangeNotifier {
       } else {
         _result = response;
         _isShowingCachedData = _repository.lastResultFromCache;
+        _isOfflineEvaluated = _repository.lastResultOfflineCalculated;
+        _isOutdatedFallback = _repository.lastResultOutdatedFallback;
 
         final syncRes = _repository.lastAppliedSyncResult;
         if (syncRes != null) {
@@ -170,6 +176,8 @@ class EligibleSchemesViewModel extends ChangeNotifier {
     _error = null;
     _isLoading = false;
     _isShowingCachedData = false;
+    _isOfflineEvaluated = false;
+    _isOutdatedFallback = false;
     _syncedAppliedSchemeCodes = {};
     _genuineCompletedSchemeCodes = {};
     _didSyncAppliedFromServer = false;

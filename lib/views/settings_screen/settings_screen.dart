@@ -35,8 +35,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _isDownloadingMasterData = GeographyService.isDownloadingGlobal;
+    GeographyService.syncProgress.addListener(_onMasterDataProgressChanged);
     _loadMasterDataSummary();
     _loadUserProfile();
+  }
+
+  @override
+  void dispose() {
+    GeographyService.syncProgress.removeListener(_onMasterDataProgressChanged);
+    super.dispose();
+  }
+
+  void _onMasterDataProgressChanged() {
+    if (!mounted) return;
+    final prog = GeographyService.syncProgress.value;
+    setState(() {
+      _isDownloadingMasterData = prog.isDownloading;
+      if (prog.lastResult != null) {
+        _masterDataSummary = prog.lastResult;
+      }
+    });
   }
 
   TextStyle _textStyle({
@@ -98,7 +117,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _getMasterDataSubtitle(BuildContext context) {
     if (_isDownloadingMasterData) {
-      return context.tr('settings.master_data_downloading');
+      final prog = GeographyService.syncProgress.value;
+      final pct = (prog.progress * 100).round().clamp(0, 100);
+      if (prog.totalRecords > 0) {
+        final entityLabel = prog.currentEntity ?? 'Master Data';
+        return '$entityLabel • ${prog.downloadedRecords}/${prog.totalRecords} ($pct%)';
+      }
+      final base = prog.stage ?? context.tr('settings.master_data_downloading');
+      return pct > 0 ? '$base ($pct%)' : base;
     }
 
     if (_masterDataSummary != null) {
@@ -119,7 +145,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _handleDownloadMasterData() async {
-    if (_isDownloadingMasterData) return;
+    if (_isDownloadingMasterData || GeographyService.isDownloadingGlobal) return;
 
     final isOnline = await ConnectivitySyncService.instance.isConnected();
     if (!isOnline && mounted) {
@@ -201,7 +227,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => _isDownloadingMasterData = false);
 
       String errorMsg = e.toString().replaceFirst('Exception: ', '');
-      if (e is DioException) {
+      if (e is GeographyDownloadException) {
+        if (e.isAuthError) {
+          errorMsg = context.tr('settings.err_session_expired');
+        } else if (e.isNetworkError) {
+          errorMsg = context.tr('settings.err_no_server');
+        } else {
+          errorMsg = e.message;
+        }
+      } else if (e is DioException) {
         if (e.type == DioExceptionType.connectionError ||
             e.type == DioExceptionType.connectionTimeout) {
           errorMsg = context.tr('settings.err_no_server');
@@ -435,6 +469,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                 onTap: _handleDownloadMasterData,
               ),
+              if (_isDownloadingMasterData)
+                Builder(
+                  builder: (context) {
+                    final prog = GeographyService.syncProgress.value;
+                    final pct = (prog.progress * 100).round().clamp(0, 100);
+                    final entity = prog.currentEntity ?? 'Preparing';
+                    final details = prog.totalRecords > 0
+                        ? '$entity • ${prog.downloadedRecords}/${prog.totalRecords} ($pct%) • Chunks: ${prog.chunksCompleted}'
+                        : (prog.stage ?? context.tr('settings.master_data_downloading'));
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(62, 0, 16, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: prog.progress > 0 ? prog.progress : null,
+                              minHeight: 5,
+                              color: green,
+                              backgroundColor: const Color(0xFFDCEEE4),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            details,
+                            style: _textStyle(
+                              size: 11,
+                              weight: FontWeight.w500,
+                              color: muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
             ]),
             const SizedBox(height: 16),
             _sectionLabel(context.tr('settings.section_account')),

@@ -6,7 +6,10 @@ import '../services/storage_service.dart';
 import 'app_database.dart';
 
 class BeneficiaryLocalDao {
-  final AppDatabase _appDatabase = AppDatabase.instance;
+  final AppDatabase _appDatabase;
+
+  BeneficiaryLocalDao({AppDatabase? appDatabase})
+      : _appDatabase = appDatabase ?? AppDatabase.instance;
 
   Future<int> saveDraft({
     int? localId,
@@ -465,5 +468,180 @@ class BeneficiaryLocalDao {
         );
       }
     }
+  }
+
+  // ==========================
+  // Already Applied Sync Queue
+  // ==========================
+
+  Future<void> enqueueAlreadyAppliedSync({
+    required int beneficiaryId,
+    required Set<String> schemeCodes,
+    required Map<String, int> schemeIdMap,
+    String? beneficiaryCode,
+    bool surveyCompleted = true,
+  }) async {
+    final db = await _appDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final payloadJson = jsonEncode({
+      'beneficiary_id': beneficiaryId,
+      if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty)
+        'beneficiary_code': beneficiaryCode.trim(),
+      'scheme_codes': schemeCodes.toList(),
+      'scheme_id_map': schemeIdMap,
+      'survey_completed': surveyCompleted,
+      'queued_at': now,
+    });
+
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'sync_queue',
+        columns: ['id'],
+        where: 'entity_type = ? AND entity_local_id = ? AND operation = ?',
+        whereArgs: ['already_applied', beneficiaryId, 'sync_applied'],
+        limit: 1,
+      );
+
+      if (existing.isEmpty) {
+        await txn.insert('sync_queue', {
+          'entity_type': 'already_applied',
+          'entity_local_id': beneficiaryId,
+          'operation': 'sync_applied',
+          'status': 'pending',
+          'retry_count': 0,
+          'last_error': null,
+          'payload': payloadJson,
+          'created_at': now,
+          'updated_at': now,
+        });
+      } else {
+        await txn.update(
+          'sync_queue',
+          {
+            'status': 'pending',
+            'retry_count': 0,
+            'last_error': null,
+            'payload': payloadJson,
+            'updated_at': now,
+          },
+          where: 'id = ?',
+          whereArgs: [existing.first['id']],
+        );
+      }
+    });
+  }
+
+  Future<void> migrateAlreadyAppliedQueue({
+    required int localBeneficiaryId,
+    required int serverBeneficiaryId,
+    String? beneficiaryCode,
+  }) async {
+    final db = await _appDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final negativeId = localBeneficiaryId < 0 ? localBeneficiaryId : -localBeneficiaryId;
+
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'sync_queue',
+        where: "entity_type = ? AND entity_local_id IN (?, ?) AND operation = ? AND status = ?",
+        whereArgs: ['already_applied', negativeId, localBeneficiaryId.abs(), 'sync_applied', 'pending'],
+      );
+
+      for (final row in rows) {
+        Map<String, dynamic> decoded = {};
+        try {
+          if (row['payload'] is String && (row['payload'] as String).isNotEmpty) {
+            decoded = Map<String, dynamic>.from(jsonDecode(row['payload'] as String) as Map);
+          }
+        } catch (_) {}
+        decoded['beneficiary_id'] = serverBeneficiaryId;
+        if (beneficiaryCode != null && beneficiaryCode.trim().isNotEmpty) {
+          decoded['beneficiary_code'] = beneficiaryCode.trim();
+        }
+
+        await txn.update(
+          'sync_queue',
+          {
+            'entity_local_id': serverBeneficiaryId,
+            'payload': jsonEncode(decoded),
+            'updated_at': now,
+          },
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingAlreadyAppliedQueue({
+    int? beneficiaryId,
+  }) async {
+    final db = await _appDatabase.database;
+    final rows = await db.query(
+      'sync_queue',
+      where: beneficiaryId != null
+          ? "entity_type = ? AND entity_local_id = ? AND operation = ? AND status = ?"
+          : "entity_type = ? AND operation = ? AND status = ?",
+      whereArgs: beneficiaryId != null
+          ? ['already_applied', beneficiaryId, 'sync_applied', 'pending']
+          : ['already_applied', 'sync_applied', 'pending'],
+      orderBy: 'id ASC',
+    );
+
+    return rows.map((row) {
+      final out = Map<String, dynamic>.from(row);
+      try {
+        if (row['payload'] is String && (row['payload'] as String).isNotEmpty) {
+          out['decoded_payload'] = Map<String, dynamic>.from(
+            jsonDecode(row['payload'] as String) as Map,
+          );
+        }
+      } catch (_) {}
+      return out;
+    }).toList();
+  }
+
+  Future<void> markAlreadyAppliedQueueSynced(int queueId) async {
+    final db = await _appDatabase.database;
+    await db.update(
+      'sync_queue',
+      {
+        'status': 'synced',
+        'last_error': null,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [queueId],
+    );
+  }
+
+  Future<void> markAlreadyAppliedQueueSyncedForBeneficiary(int beneficiaryId) async {
+    final db = await _appDatabase.database;
+    await db.update(
+      'sync_queue',
+      {
+        'status': 'synced',
+        'last_error': null,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'entity_type = ? AND entity_local_id = ? AND operation = ?',
+      whereArgs: ['already_applied', beneficiaryId, 'sync_applied'],
+    );
+  }
+
+  Future<void> markAlreadyAppliedQueueFailed(int queueId, String error) async {
+    final db = await _appDatabase.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.rawUpdate(
+      '''
+      UPDATE sync_queue
+      SET retry_count = retry_count + 1,
+          last_error = ?,
+          updated_at = ?,
+          status = 'pending'
+      WHERE id = ?
+      ''',
+      [error, now, queueId],
+    );
   }
 }

@@ -5,12 +5,15 @@ import 'package:flutter/foundation.dart';
 
 import '../repository/scheme_repository.dart';
 import 'beneficiary_sync_service.dart';
+import 'geography_service.dart';
+import 'scheme_catalog_sync_service.dart';
+import 'storage_service.dart';
 
 class ConnectivitySyncService {
   ConnectivitySyncService._();
 
   static final ConnectivitySyncService instance =
-  ConnectivitySyncService._();
+      ConnectivitySyncService._();
 
   final Connectivity _connectivity = Connectivity();
 
@@ -22,10 +25,10 @@ class ConnectivitySyncService {
   Future<void> start() async {
     if (_subscription != null) return;
 
-    // Listen for network changes with debounce to update catalog data.
+    // Listen for network changes with debounce to update catalog & geography master data.
     // NOTE: Offline beneficiary registrations are NOT auto-synced; they sync when the user taps "Sync" on dashboard.
     _subscription = _connectivity.onConnectivityChanged.listen(
-          (results) {
+      (results) {
         if (_hasNetwork(results)) {
           _debounceTimer?.cancel();
           _debounceTimer = Timer(const Duration(milliseconds: 1500), () {
@@ -38,12 +41,12 @@ class ConnectivitySyncService {
       },
     );
 
-    // Refresh catalog when the app starts if connected.
+    // Refresh catalog & ensure master data asynchronously without blocking app boot.
     try {
       final results = await _connectivity.checkConnectivity();
 
       if (_hasNetwork(results)) {
-        await syncCatalog();
+        unawaited(syncCatalog());
       }
     } catch (error) {
       debugPrint('Initial connectivity check failed: $error');
@@ -52,7 +55,7 @@ class ConnectivitySyncService {
 
   bool _hasNetwork(List<ConnectivityResult> results) {
     return results.any(
-          (result) => result != ConnectivityResult.none,
+      (result) => result != ConnectivityResult.none,
     );
   }
 
@@ -65,7 +68,32 @@ class ConnectivitySyncService {
     }
   }
 
+  Future<bool> _hasAuthenticatedSession() async {
+    try {
+      final token = await StorageService.getAccessToken();
+      return token != null &&
+          token.trim().isNotEmpty &&
+          token != 'offline_session_token';
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> syncCatalog() async {
+    if (!(await _hasAuthenticatedSession())) {
+      return;
+    }
+
+    try {
+      await GeographyService().ensureMasterDataSynchronized();
+    } catch (ge) {
+      debugPrint('Background master data sync error: $ge');
+    }
+    try {
+      await SchemeCatalogSyncService().syncCatalog();
+    } catch (se) {
+      debugPrint('Scheme rules catalog sync error: $se');
+    }
     try {
       await SchemeRepository().syncAllSchemesOnline();
     } catch (se) {
@@ -84,12 +112,7 @@ class ConnectivitySyncService {
 
       debugPrint('Beneficiaries synced: $count');
 
-      // Sync schemes catalogue when internet is available
-      try {
-        await SchemeRepository().syncAllSchemesOnline();
-      } catch (se) {
-        debugPrint('Online schemes sync error: $se');
-      }
+      await syncCatalog();
 
       return count;
     } catch (error, stackTrace) {

@@ -1,11 +1,15 @@
 import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+
 import '../engine/eligibility_attributes_data.dart';
 import '../engine/scheme_rules_data.dart';
 import '../engine/schemes_catalog_data.dart';
 import '../local/app_database.dart';
 import 'api_service.dart';
+import 'geography_service.dart';
 
 class SynchronizedCatalog {
   final String version;
@@ -16,6 +20,7 @@ class SynchronizedCatalog {
   final List<EligibilityAttributeData> attributes;
   final Map<String, dynamic> lookups;
   final String syncedAt;
+  final bool isSynchronizedFromServer;
 
   const SynchronizedCatalog({
     required this.version,
@@ -26,25 +31,30 @@ class SynchronizedCatalog {
     required this.attributes,
     required this.lookups,
     required this.syncedAt,
+    this.isSynchronizedFromServer = true,
   });
 }
 
 class SchemeCatalogSyncService {
-  final ApiService _apiService;
+  final Dio _dio;
   final AppDatabase _appDatabase;
+
+  static Future<SynchronizedCatalog>? _inFlightSync;
 
   SchemeCatalogSyncService({
     ApiService? apiService,
+    Dio? dio,
     AppDatabase? appDatabase,
-  })  : _apiService = apiService ?? ApiService(),
+  })  : _dio = dio ?? (apiService ?? ApiService()).dio,
         _appDatabase = appDatabase ?? AppDatabase.instance;
 
-  /// Fetch active catalog from SQLite, or fallback to bundled catalog
+  /// Fetch active catalog from SQLite, or fallback to bundled catalog only when
+  /// no synchronized catalog has been saved yet.
   Future<SynchronizedCatalog> getActiveCatalogOrDefault() async {
     final active = await getActiveCatalog();
     if (active != null) return active;
 
-    // Bundled fallback
+    // Bundled fallback when offline prior to first catalog sync
     return SynchronizedCatalog(
       version: 'bundled_v1',
       checksum: 'bundled_checksum',
@@ -54,10 +64,16 @@ class SchemeCatalogSyncService {
       attributes: kBundledAttributes,
       lookups: const {},
       syncedAt: DateTime.now().toIso8601String(),
+      isSynchronizedFromServer: false,
     );
   }
 
-  /// Read the single currently active synchronized catalog from SQLite
+  /// Returns true if a valid synchronized catalog from the server exists locally.
+  Future<bool> hasSynchronizedCatalog() async {
+    return (await getActiveCatalog()) != null;
+  }
+
+  /// Read the single currently active synchronized catalog from SQLite.
   Future<SynchronizedCatalog?> getActiveCatalog() async {
     try {
       final db = await _appDatabase.database;
@@ -65,86 +81,168 @@ class SchemeCatalogSyncService {
         'scheme_catalog',
         where: 'is_active = 1',
         orderBy: 'id DESC',
-        limit: 1,
+        limit: 5,
       );
 
-      if (rows.isEmpty) return null;
-
-      final row = rows.first;
-      final schemesJson = jsonDecode(row['schemes_json'] as String) as List;
-      final schemes = schemesJson.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-
-      final attributesJson = jsonDecode(row['attributes_json'] as String) as List;
-      final List<EligibilityAttributeData> attributes = [];
-      for (final a in attributesJson) {
-        if (a is Map) {
-          attributes.add(EligibilityAttributeData(
-            attributeKey: a['attribute_key']?.toString() ?? '',
-            label: a['name']?.toString() ?? a['label']?.toString() ?? '',
-            dataType: a['data_type']?.toString() ?? 'string',
-            source: a['source']?.toString() ?? 'beneficiary',
-            groupLabel: a['group_label']?.toString() ?? (a['is_document'] == true ? 'documents' : null),
-          ));
+      for (final row in rows) {
+        final syncStatus = (row['sync_status']?.toString().trim().toLowerCase() ?? 'synced');
+        if (syncStatus.isNotEmpty && syncStatus != 'synced') {
+          continue;
         }
+
+        final dynamic rawSchemesDecoded = jsonDecode(row['schemes_json'] as String);
+        if (rawSchemesDecoded is! List || rawSchemesDecoded.isEmpty) {
+          continue;
+        }
+        final schemes = rawSchemesDecoded
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        if (schemes.isEmpty) continue;
+
+        final List<EligibilityAttributeData> attributes = [];
+        try {
+          final attributesJson = jsonDecode(row['attributes_json'] as String);
+          if (attributesJson is List) {
+            for (final a in attributesJson) {
+              if (a is Map) {
+                final isDoc = a['is_document'] == true ||
+                    a['group_label']?.toString().toLowerCase() == 'documents';
+                attributes.add(
+                  EligibilityAttributeData(
+                    attributeKey: a['attribute_key']?.toString() ?? '',
+                    label: a['label']?.toString() ?? a['name']?.toString() ?? '',
+                    dataType: a['data_type']?.toString() ?? 'string',
+                    lookupKey: a['lookup_key']?.toString(),
+                    source: a['source']?.toString() ?? 'beneficiary',
+                    sourceColumn: a['source_column']?.toString(),
+                    unit: a['unit']?.toString(),
+                    groupLabel: a['group_label']?.toString() ??
+                        (isDoc ? 'Documents' : null),
+                    description: a['description']?.toString(),
+                  ),
+                );
+              }
+            }
+          }
+        } catch (_) {}
+
+        Map<String, dynamic> lookups = <String, dynamic>{};
+        try {
+          final rawLookups = jsonDecode(row['lookups_json'] as String);
+          if (rawLookups is Map) {
+            lookups = Map<String, dynamic>.from(rawLookups);
+          }
+        } catch (_) {}
+
+        return SynchronizedCatalog(
+          version: row['catalog_version'] as String,
+          checksum: row['checksum'] as String,
+          totalSchemes: (row['total_schemes'] as num?)?.toInt() ?? schemes.length,
+          totalRules: (row['total_rules'] as num?)?.toInt() ?? 0,
+          schemes: schemes,
+          attributes: attributes.isNotEmpty ? attributes : kBundledAttributes,
+          lookups: lookups,
+          syncedAt: row['synced_at'] as String,
+          isSynchronizedFromServer: true,
+        );
       }
 
-      final lookups = jsonDecode(row['lookups_json'] as String) as Map<String, dynamic>;
-
-      return SynchronizedCatalog(
-        version: row['catalog_version'] as String,
-        checksum: row['checksum'] as String,
-        totalSchemes: (row['total_schemes'] as num?)?.toInt() ?? schemes.length,
-        totalRules: (row['total_rules'] as num?)?.toInt() ?? 0,
-        schemes: schemes,
-        attributes: attributes.isNotEmpty ? attributes : kBundledAttributes,
-        lookups: lookups,
-        syncedAt: row['synced_at'] as String,
-      );
+      return null;
     } catch (e) {
       debugPrint('Error reading active catalog from SQLite: $e');
       return null;
     }
   }
 
-  /// Syncs catalog with backend using version checking, checksum validation, and atomic replacement.
-  /// If sync fails, the last valid active catalog in SQLite is retained intact.
+  /// Syncs catalog with backend using version checking, structural validation,
+  /// and atomic SQLite replacement. If sync fails or returns non-JSON/empty,
+  /// the last valid active catalog in SQLite is retained intact.
   Future<SynchronizedCatalog> syncCatalog() async {
+    if (_inFlightSync != null) {
+      return _inFlightSync!;
+    }
+    final future = _performSyncCatalog();
+    _inFlightSync = future;
     try {
-      final response = await _apiService.dio.get('/schemes/sync');
-      final body = response.data;
-      if (body == null || body['success'] != true || body['data'] == null) {
-        throw Exception('Invalid scheme sync API response: ${body?['message'] ?? 'null'}');
+      return await future;
+    } finally {
+      if (identical(_inFlightSync, future)) {
+        _inFlightSync = null;
+      }
+    }
+  }
+
+  Future<SynchronizedCatalog> _performSyncCatalog() async {
+    const endpoint = '/schemes/sync';
+    try {
+      final response = await _dio.get(
+        endpoint,
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: const {'Accept': 'application/json'},
+        ),
+      );
+
+      final decoded = GeographyService.decodeJsonSafely(
+        response.data,
+        endpoint: '${_dio.options.baseUrl}$endpoint',
+        statusCode: response.statusCode,
+      );
+
+      if (decoded is! Map) {
+        throw Exception('Invalid scheme sync API response format');
+      }
+
+      final body = Map<String, dynamic>.from(decoded);
+      if (body['success'] != true || body['data'] is! Map) {
+        throw Exception(
+          'Invalid scheme sync API response: ${body['message'] ?? 'null'}',
+        );
       }
 
       final data = Map<String, dynamic>.from(body['data'] as Map);
-      final catalogVersion = data['catalog_version']?.toString();
-      final schemesRaw = data['schemes'] as List? ?? [];
+      final catalogVersion = data['catalog_version']?.toString().trim();
+      final schemesRaw = data['schemes'];
       final attributesRaw = data['attributes'] as List? ?? [];
-      final lookupsRaw = data['lookup_values'] is Map ? data['lookup_values'] as Map : {};
-      final syncMeta = data['sync_metadata'] is Map ? data['sync_metadata'] as Map : {};
+      final lookupsRaw =
+          data['lookup_values'] is Map ? data['lookup_values'] as Map : {};
+      final syncMeta =
+          data['sync_metadata'] is Map ? data['sync_metadata'] as Map : {};
 
       if (catalogVersion == null || catalogVersion.isEmpty) {
         throw Exception('Scheme sync response missing catalog_version');
       }
 
-      final schemes = schemesRaw.map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      final schemesJsonString = jsonEncode(schemes);
-
-      // Checksum validation
-      final expectedChecksum = syncMeta['checksum']?.toString();
-      final computedChecksum = md5.convert(utf8.encode(schemesJsonString)).toString();
-
-      if (expectedChecksum != null && expectedChecksum.isNotEmpty) {
-        if (expectedChecksum != computedChecksum) {
-          debugPrint('Checksum notice: expected $expectedChecksum, computed $computedChecksum');
-        }
+      if (schemesRaw is! List || schemesRaw.isEmpty) {
+        throw Exception('Scheme sync response returned empty schemes list');
       }
 
-      final effectiveChecksum = expectedChecksum ?? computedChecksum;
+      final schemes = schemesRaw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((s) => (s['id'] as num?)?.toInt() != null)
+          .toList();
 
-      // Check if this version is already active
+      if (schemes.isEmpty) {
+        throw Exception('No valid schemes found in synchronized catalog');
+      }
+
+      // Compute & resolve checksum
+      final schemesJsonString = jsonEncode(schemes);
+      final serverChecksum = syncMeta['checksum']?.toString().trim();
+      final computedChecksum =
+          md5.convert(utf8.encode(schemesJsonString)).toString();
+      final effectiveChecksum =
+          (serverChecksum != null && serverChecksum.isNotEmpty)
+              ? serverChecksum
+              : computedChecksum;
+
+      // Skip rewrite if identical version & checksum already active
       final active = await getActiveCatalog();
-      if (active != null && active.version == catalogVersion && active.checksum == effectiveChecksum) {
+      if (active != null &&
+          active.version == catalogVersion &&
+          active.checksum == effectiveChecksum) {
         debugPrint('Catalog $catalogVersion is already up to date.');
         return active;
       }
@@ -152,19 +250,23 @@ class SchemeCatalogSyncService {
       final attributesJsonString = jsonEncode(attributesRaw);
       final lookupsJsonString = jsonEncode(lookupsRaw);
       final now = DateTime.now().toUtc().toIso8601String();
-      final totalSchemes = (syncMeta['total_schemes'] as num?)?.toInt() ?? schemes.length;
-      final totalRules = (syncMeta['total_rules'] as num?)?.toInt() ?? 0;
+      final totalSchemes =
+          (syncMeta['total_schemes'] as num?)?.toInt() ?? schemes.length;
+      final countedRules = schemes.fold<int>(
+        0,
+        (acc, s) => acc + (s['rules'] is List ? (s['rules'] as List).length : 0),
+      );
+      final totalRules =
+          (syncMeta['total_rules'] as num?)?.toInt() ?? countedRules;
 
       // Atomic replacement inside SQLite transaction
       final db = await _appDatabase.database;
       await db.transaction((txn) async {
-        // Deactivate all old catalog entries
         await txn.update(
           'scheme_catalog',
           {'is_active': 0},
         );
 
-        // Insert or replace new active catalog version
         await txn.insert(
           'scheme_catalog',
           {
@@ -176,18 +278,22 @@ class SchemeCatalogSyncService {
             'attributes_json': attributesJsonString,
             'lookups_json': lookupsJsonString,
             'is_active': 1,
+            'sync_status': 'synced',
             'synced_at': now,
           },
         );
       });
 
-      debugPrint('Successfully synchronized scheme catalog: $catalogVersion ($totalSchemes schemes, $totalRules rules)');
+      debugPrint(
+        'Successfully synchronized scheme catalog: $catalogVersion ($totalSchemes schemes, $totalRules rules)',
+      );
 
-      return (await getActiveCatalog())!;
+      final loaded = await getActiveCatalog();
+      if (loaded != null) return loaded;
+      throw Exception('Failed to read newly persisted catalog');
     } catch (e) {
       debugPrint('Catalog sync failed: $e. Retaining last active valid catalog.');
-      final retained = await getActiveCatalogOrDefault();
-      return retained;
+      return getActiveCatalogOrDefault();
     }
   }
 }

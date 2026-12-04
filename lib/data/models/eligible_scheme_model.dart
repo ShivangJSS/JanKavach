@@ -1,3 +1,5 @@
+import '../engine/document_matcher.dart';
+
 class EligibleSchemesResponse {
   final bool success;
   final String message;
@@ -210,6 +212,15 @@ class EligibleSchemeModel {
       documentsMap['missing_documents'],
       defaultAvailable: false,
     );
+    final normalizedDocs = DocumentMatcher.normalizeModelDocuments(
+      availableDocuments: availableDocs,
+      missingDocumentItems: missingDocItems,
+      missingDocuments: documentList,
+    );
+    final bool hasCanonicalDocPayload =
+        normalizedDocs.availableDocuments.isNotEmpty ||
+        normalizedDocs.missingDocuments.isNotEmpty ||
+        json.containsKey('missing_documents');
 
     final statusString = _toNullableString(json['eligibility_status']);
 
@@ -233,9 +244,9 @@ class EligibleSchemeModel {
       passedReasons: _asList(json['passed_reasons']),
       failedReasons: _asList(json['failed_reasons']),
       unknownReasons: _asList(json['unknown_reasons']),
-      missingDocuments: documentList,
-      availableDocuments: availableDocs,
-      missingDocumentItems: missingDocItems,
+      missingDocuments: normalizedDocs.missingDocuments,
+      availableDocuments: normalizedDocs.availableDocuments,
+      missingDocumentItems: normalizedDocs.missingDocumentItems,
       benefit: benefitMap,
       application: appMap,
       sourceUrl: _toNullableString(json['source_url'] ?? appMap['source_url']),
@@ -244,7 +255,9 @@ class EligibleSchemeModel {
       memberId: (json['member_id'] as num?)?.toInt() ?? 0,
       memberName: _toNullableString(json['member_name']),
       isChildSpecific: json['is_child_specific'] == true || ((json['member_id'] as num?)?.toInt() ?? 0) > 0,
-      missingDocCount: (json['missing_doc_count'] as num?)?.toInt() ?? documentList.length,
+      missingDocCount: hasCanonicalDocPayload
+          ? normalizedDocs.missingDocuments.length
+          : ((json['missing_doc_count'] as num?)?.toInt() ?? normalizedDocs.missingDocuments.length),
     );
   }
 

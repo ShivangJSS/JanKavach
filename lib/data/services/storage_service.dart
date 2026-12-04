@@ -5,6 +5,7 @@ import '../local/app_database.dart';
 import '../models/dashboard_response.dart';
 import '../models/followup_model.dart';
 import '../models/master_data_download_result.dart';
+import '../models/support_center_model.dart';
 
 class UserAssignedLocation {
   final int? stateId;
@@ -945,6 +946,105 @@ class StorageService {
     await prefs.setStringList(_globalExcludedFollowupKeysKey, globalKeys.toList());
     await prefs.setStringList(_unsyncedExcludedFollowupKeysKey, unsynced.toList());
     await prefs.setStringList(_syncedExcludedFollowupKeysKey, synced.toList());
+  }
+
+  // ==========================
+
+  static Future<void> markAppliedSurveyCompleted(
+    int beneficiaryId,
+    bool completed, [
+    String? beneficiaryCode,
+  ]) async {
+    final prefs = await SharedPreferences.getInstance();
+    final effectiveCode = await _resolveBeneficiaryCode(prefs, beneficiaryId, beneficiaryCode);
+    await prefs.setBool(_appliedSurveyCompletedKey(beneficiaryId), completed);
+    if (effectiveCode != null) {
+      await prefs.setBool(_appliedSurveyCompletedKey(beneficiaryId, effectiveCode), completed);
+    }
+  }
+
+  static Future<void> migrateAppliedSchemesToServerBeneficiary({
+    required int localBeneficiaryId,
+    required int serverBeneficiaryId,
+    String? oldBeneficiaryCode,
+    String? newBeneficiaryCode,
+  }) async {
+    final negId = localBeneficiaryId < 0 ? localBeneficiaryId : -localBeneficiaryId;
+
+    final existingCodes = await getAppliedSchemeCodes(negId, oldBeneficiaryCode);
+    final wasCompleted = (await hasCompletedAppliedSurvey(negId, oldBeneficiaryCode)) ||
+        existingCodes.isNotEmpty;
+
+    if (!wasCompleted && existingCodes.isEmpty) {
+      return;
+    }
+
+    await saveAppliedSchemeCodes(
+      serverBeneficiaryId,
+      existingCodes,
+      newBeneficiaryCode,
+    );
+    await markAppliedSurveyCompleted(
+      serverBeneficiaryId,
+      wasCompleted,
+      newBeneficiaryCode,
+    );
+  }
+
+  // ==========================
+  // Support Center Cache
+  // ==========================
+  static const String supportCenterCacheKey = 'support_center_contact_cache';
+
+  static Future<SupportCenterModel?> getCachedSupportCenter() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(supportCenterCacheKey);
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final parsed = SupportCenterModel.fromJson(
+        Map<String, dynamic>.from(decoded),
+      );
+      if (!parsed.hasAnyValidContact) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> saveCachedSupportCenter(
+    SupportCenterModel contact,
+  ) async {
+    if (!contact.hasAnyValidContact) {
+      return;
+    }
+
+    final existing = await getCachedSupportCenter();
+    final effectiveMobile = contact.hasValidMobile
+        ? SupportCenterModel.normalizeMobile(contact.mobileNumber)
+        : (existing?.hasValidMobile == true ? existing!.mobileNumber : '');
+    final effectiveEmail = contact.hasValidEmail
+        ? SupportCenterModel.normalizeEmail(contact.email)
+        : (existing?.hasValidEmail == true ? existing!.email : '');
+
+    if (effectiveMobile.isEmpty && effectiveEmail.isEmpty) {
+      return;
+    }
+
+    final toSave = SupportCenterModel(
+      mobileNumber: effectiveMobile,
+      email: effectiveEmail,
+      updatedAt: contact.updatedAt ?? existing?.updatedAt,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(supportCenterCacheKey, jsonEncode(toSave.toJson()));
+  }
+
+  static Future<void> clearCachedSupportCenter() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(supportCenterCacheKey);
   }
 
   // ==========================

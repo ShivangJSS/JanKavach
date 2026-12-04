@@ -52,19 +52,68 @@ class BeneficiaryRepository {
     }
   }
 
+  bool _hasDetailedFields(Map<String, dynamic>? map) {
+    if (map == null) return false;
+    return map['answers'] is Map ||
+        map.containsKey('aadhaar_address_state_id') ||
+        map.containsKey('address_verification_status') ||
+        map['members'] is List ||
+        map.containsKey('same_as_permanent_address') ||
+        map.containsKey('post_office') ||
+        map.containsKey('address_line') ||
+        map.containsKey('current_state_id') ||
+        map.containsKey('state_name');
+  }
+
+  Map<String, dynamic> _mergePreservingRicherFields(
+    Map<String, dynamic>? existing,
+    Map<String, dynamic> incoming,
+  ) {
+    if (existing == null || existing.isEmpty) return Map<String, dynamic>.from(incoming);
+    final merged = Map<String, dynamic>.from(existing);
+    incoming.forEach((key, value) {
+      if (value != null) {
+        merged[key] = value;
+      }
+    });
+    return merged;
+  }
+
   // Cache individual registered beneficiaries for offline access.
   Future<void> _cacheBeneficiaries(List<BeneficiaryModel> beneficiaries) async {
     final db = await _db;
     final currentUserId = await StorageService.getCurrentUserId();
 
+    final Map<int, Map<String, dynamic>> existingCacheMap = {};
+    for (final beneficiary in beneficiaries) {
+      try {
+        final rows = await db.query(
+          'beneficiary_cache',
+          columns: const ['data'],
+          where: 'server_id = ?',
+          whereArgs: [beneficiary.id],
+          limit: 1,
+        );
+        if (rows.isNotEmpty && rows.first['data'] is String) {
+          existingCacheMap[beneficiary.id] = Map<String, dynamic>.from(
+            jsonDecode(rows.first['data'] as String) as Map,
+          );
+        }
+      } catch (_) {}
+    }
+
     await db.transaction((txn) async {
       for (final beneficiary in beneficiaries) {
+        final existingJson = existingCacheMap[beneficiary.id];
+        final mergedData = _hasDetailedFields(existingJson)
+            ? _mergePreservingRicherFields(existingJson, beneficiary.toJson())
+            : beneficiary.toJson();
         await txn.insert('beneficiary_cache', {
           'server_id': beneficiary.id,
           if (currentUserId != null) 'user_id': currentUserId,
           'beneficiary_code': beneficiary.beneficiaryCode,
           'name': beneficiary.name,
-          'data': jsonEncode(beneficiary.toJson()),
+          'data': jsonEncode(mergedData),
           'cached_at': _now(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
@@ -72,30 +121,45 @@ class BeneficiaryRepository {
 
     for (final beneficiary in beneficiaries) {
       try {
-        await _saveCache(
-          'beneficiary_details_${beneficiary.id}',
-          beneficiary.toJson(),
-        );
+        final existing = await _readCache('beneficiary_details_${beneficiary.id}');
+        final bool hasRicherDetails = _hasDetailedFields(existing);
+        if (!hasRicherDetails) {
+          await _saveCache(
+            'beneficiary_details_${beneficiary.id}',
+            beneficiary.toJson(),
+          );
+        } else {
+          await _saveCache(
+            'beneficiary_details_${beneficiary.id}',
+            _mergePreservingRicherFields(existing, beneficiary.toJson()),
+          );
+        }
       } catch (_) {}
     }
   }
 
-  Future<void> cacheSingleBeneficiary(BeneficiaryModel beneficiary) async {
+  Future<void> cacheSingleBeneficiary(
+    BeneficiaryModel beneficiary, {
+    Map<String, dynamic>? fullDetails,
+  }) async {
     final db = await _db;
     final currentUserId = await StorageService.getCurrentUserId();
+    final detailPayload = fullDetails != null
+        ? _mergePreservingRicherFields(beneficiary.toJson(), fullDetails)
+        : beneficiary.toJson();
 
     await db.insert('beneficiary_cache', {
       'server_id': beneficiary.id,
       if (currentUserId != null) 'user_id': currentUserId,
       'beneficiary_code': beneficiary.beneficiaryCode,
       'name': beneficiary.name,
-      'data': jsonEncode(beneficiary.toJson()),
+      'data': jsonEncode(detailPayload),
       'cached_at': _now(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
 
     await _saveCache(
       'beneficiary_details_${beneficiary.id}',
-      beneficiary.toJson(),
+      detailPayload,
     );
   }
 
@@ -147,31 +211,20 @@ class BeneficiaryRepository {
                   : 'Pending Sync (Offline)');
 
           results.add(
-            BeneficiaryModel(
-              id: (state == 'synced' && serverId != null && serverId > 0)
+            BeneficiaryModel.fromJson({
+              ...payload,
+              'id': (state == 'synced' && serverId != null && serverId > 0)
                   ? serverId
                   : -localId,
-              beneficiaryCode: code,
-              name: name,
-              gender: payload['gender']?.toString(),
-              dob: payload['dob']?.toString(),
-              age: payload['age'] is num
-                  ? (payload['age'] as num).toInt()
-                  : int.tryParse('${payload['age']}'),
-              mobile: payload['mobile']?.toString(),
-              stateId: payload['state_id'] as int?,
-              districtId: payload['district_id'] as int?,
-              blockId: payload['block_id'] as int?,
-              gramPanchayatId: payload['gram_panchayat_id'] as int?,
-              villageId: payload['village_id'] as int?,
-              villageName: payload['village_name']?.toString(),
-              recordStatus: status,
-              assessmentStatus: 'Registered',
-              registrationDate: payload['registration_date']?.toString() ??
+              'beneficiary_code': code,
+              'name': name,
+              'record_status': status,
+              'assessment_status': 'Registered',
+              'registration_date': payload['registration_date']?.toString() ??
                   row['created_at']?.toString(),
-              journeyStage: 1,
-              applicationCount: 0,
-            ),
+              'journey_stage': 1,
+              'application_count': 0,
+            }),
           );
         } catch (_) {}
       }
@@ -500,13 +553,47 @@ class BeneficiaryRepository {
       final data = Map<String, dynamic>.from(body['data'] as Map);
 
       await _saveCache(cacheKey, data);
+      try {
+        final db = await _db;
+        final currentUserId = await StorageService.getCurrentUserId();
+        await db.insert('beneficiary_cache', {
+          'server_id': id,
+          if (currentUserId != null) 'user_id': currentUserId,
+          'beneficiary_code': data['beneficiary_code']?.toString() ?? '',
+          'name': data['name']?.toString() ?? '',
+          'data': jsonEncode(data),
+          'cached_at': _now(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } catch (_) {}
+      await persistProfileAttributes(id, data, source: 'api_detail');
 
       return data;
     } catch (error) {
-      // 1. Try exact details cache key
+      Map<String, dynamic>? localRecordPayload;
+      try {
+        final db = await _db;
+        final rows = await db.query(
+          'beneficiary_records',
+          where: id > 0 ? 'server_id = ?' : 'local_id = ?',
+          whereArgs: [id.abs()],
+          limit: 1,
+        );
+        if (rows.isNotEmpty && rows.first['form_data'] != null) {
+          final formData = Map<String, dynamic>.from(
+            jsonDecode(rows.first['form_data'] as String) as Map,
+          );
+          localRecordPayload = formData['payload'] is Map
+              ? Map<String, dynamic>.from(formData['payload'] as Map)
+              : formData;
+        }
+      } catch (_) {}
+
+      // 1. Try exact details cache key (enriched with local registration payload if needed)
       final cached = await _readCache(cacheKey);
       if (cached != null) {
-        return cached;
+        return localRecordPayload != null
+            ? _mergePreservingRicherFields(localRecordPayload, cached)
+            : cached;
       }
 
       // 2. Try beneficiary_cache SQLite table
@@ -521,41 +608,26 @@ class BeneficiaryRepository {
         if (rows.isNotEmpty) {
           final raw = rows.first['data'] as String;
           final json = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-          await _saveCache(cacheKey, json);
-          return json;
+          final enriched = localRecordPayload != null
+              ? _mergePreservingRicherFields(localRecordPayload, json)
+              : json;
+          await _saveCache(cacheKey, enriched);
+          return enriched;
         }
       } catch (_) {}
 
       // 3. Try local offline registrations in beneficiary_records
-      try {
-        final db = await _db;
-        final rows = await db.query(
-          'beneficiary_records',
-          where: 'server_id = ? OR local_id = ?',
-          whereArgs: [id, id.abs()],
-          limit: 1,
-        );
-        if (rows.isNotEmpty) {
-          final row = rows.first;
-          if (row['form_data'] != null) {
-            final formData = Map<String, dynamic>.from(
-              jsonDecode(row['form_data'] as String) as Map,
-            );
-            final payload = formData['payload'] is Map
-                ? Map<String, dynamic>.from(formData['payload'] as Map)
-                : formData;
-            await _saveCache(cacheKey, payload);
-            return payload;
-          }
-        }
-      } catch (_) {}
+      if (localRecordPayload != null) {
+        await _saveCache(cacheKey, localRecordPayload);
+        return localRecordPayload;
+      }
 
       // 4. Try scanning cached beneficiary lists
       try {
         final db = await _db;
         final rows = await db.query(
           'geography_cache',
-          where: "key LIKE 'beneficiaries_list_%'",
+          where: "cache_key LIKE 'beneficiaries_list_%'",
         );
         for (final row in rows) {
           final raw = row['data'] as String;
@@ -623,6 +695,7 @@ class BeneficiaryRepository {
 
       // Cache locally in SQLite for offline access
       await _saveCache(cacheKey, {'items': items});
+      await persistUploadedDocuments(id, items);
 
       return docs;
     } catch (error) {
@@ -643,6 +716,122 @@ class BeneficiaryRepository {
       }
 
       rethrow;
+    }
+  }
+
+  /// Persists beneficiary profile & assessment attributes in SQLite for offline evaluation.
+  Future<void> persistProfileAttributes(
+    int beneficiaryId,
+    Map<String, dynamic> raw, {
+    String source = 'api',
+  }) async {
+    if (beneficiaryId == 0) return;
+    try {
+      final db = await _db;
+      final now = _now();
+      final Map<String, dynamic> flat = {};
+      raw.forEach((k, v) {
+        if (k == 'answers' || k == 'members' || k == '_children' || k == '_uploaded_documents') {
+          return;
+        }
+        if (v != null && v.toString().trim().isNotEmpty) {
+          flat[k] = v;
+        }
+      });
+      if (raw['answers'] is Map) {
+        (raw['answers'] as Map).forEach((k, v) {
+          if (v != null && v.toString().trim().isNotEmpty) {
+            flat[k.toString()] = v;
+          }
+        });
+      }
+
+      if (flat.isEmpty) return;
+
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        flat.forEach((key, val) {
+          String? textVal;
+          double? numVal;
+          int? boolVal;
+          if (val is bool) {
+            boolVal = val ? 1 : 0;
+            textVal = val ? 'Yes' : 'No';
+          } else if (val is num) {
+            numVal = val.toDouble();
+            textVal = val.toString();
+          } else {
+            textVal = val.toString().trim();
+            final parsedNum = double.tryParse(textVal);
+            if (parsedNum != null) {
+              numVal = parsedNum;
+            }
+          }
+          batch.insert(
+            'beneficiary_profile_attributes',
+            {
+              'beneficiary_id': beneficiaryId,
+              'attribute_key': key,
+              'value_text': textVal,
+              'value_number': numVal,
+              'value_bool': boolVal,
+              'value_date': null,
+              'source': source,
+              'updated_at': now,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        });
+        await batch.commit(noResult: true);
+      });
+    } catch (e) {
+      debugPrint('Failed to persist beneficiary_profile_attributes: $e');
+    }
+  }
+
+  /// Persists uploaded physical documents in SQLite for offline document matching.
+  Future<void> persistUploadedDocuments(
+    int beneficiaryId,
+    List<dynamic> items,
+  ) async {
+    if (beneficiaryId == 0) return;
+    try {
+      final db = await _db;
+      final now = _now();
+      await db.transaction((txn) async {
+        await txn.delete(
+          'beneficiary_documents_cache',
+          where: 'beneficiary_id = ?',
+          whereArgs: [beneficiaryId],
+        );
+        final batch = txn.batch();
+        for (final item in items) {
+          if (item is! Map) continue;
+          final map = Map<String, dynamic>.from(item);
+          final id = (map['id'] as num?)?.toInt() ?? 0;
+          final docTypeId = (map['document_type_id'] as num?)?.toInt() ?? 0;
+          final code = (map['document_code'] ?? map['code'])?.toString();
+          final name = (map['document_name'] ?? map['document_type'] ?? map['name'])?.toString();
+          final status = (map['verification_status'] ?? map['status'] ?? 'Pending').toString();
+          batch.insert(
+            'beneficiary_documents_cache',
+            {
+              'id': id,
+              'beneficiary_id': beneficiaryId,
+              'document_type_id': docTypeId,
+              'code': code,
+              'document_name': name,
+              'verification_status': status,
+              'data': jsonEncode(map),
+              'cached_at': now,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+    } catch (e) {
+      debugPrint('Failed to persist beneficiary_documents_cache: $e');
     }
   }
 }

@@ -7,6 +7,7 @@ import '../repository/auth_repository.dart';
 import '../repository/beneficiary_repository.dart';
 import 'api_service.dart';
 import 'beneficiary_member_service.dart';
+import 'eligible_schemes_repository.dart';
 import 'storage_service.dart';
 
 class BeneficiarySyncService {
@@ -15,13 +16,19 @@ class BeneficiarySyncService {
   static final BeneficiarySyncService instance = BeneficiarySyncService._();
 
   final BeneficiaryLocalDao _localDao = BeneficiaryLocalDao();
+  EligibleSchemesRepository? _testEligibleSchemesRepo;
+
+  @visibleForTesting
+  void setEligibleSchemesRepositoryForTest(EligibleSchemesRepository? repo) {
+    _testEligibleSchemesRepo = repo;
+  }
 
   bool _isSyncing = false;
   final Map<int, Future<bool>> _inFlightSyncs = {};
 
   bool isSyncingLocalId(int localId) => _inFlightSyncs.containsKey(localId);
 
-  Future<int> syncPendingRegistrations() async {
+  Future<int> syncPendingRegistrations({EligibleSchemesRepository? eligibleSchemesRepository}) async {
     if (_isSyncing) return 0;
 
     _isSyncing = true;
@@ -297,31 +304,28 @@ class BeneficiarySyncService {
         beneficiaryCode: beneficiaryCode,
       );
 
-      // Cache the synced beneficiary locally in beneficiary_cache
+      await _syncMigratedAlreadyApplied(
+        localId: localId,
+        serverId: serverId,
+        oldCode: payload['beneficiary_code']?.toString(),
+        newCode: beneficiaryCode,
+      );
+
+      // Cache the synced beneficiary locally in beneficiary_cache with full address details
       try {
+        final fullSyncedDetails = Map<String, dynamic>.from(payload)
+          ..['id'] = serverId
+          ..['beneficiary_code'] = beneficiaryCode ?? ''
+          ..['record_status'] = 'Active'
+          ..['assessment_status'] = 'Registered';
+        final model = BeneficiaryModel.fromJson({
+          ...fullSyncedDetails,
+          'journey_stage': 1,
+          'application_count': 0,
+        });
         await BeneficiaryRepository().cacheSingleBeneficiary(
-          BeneficiaryModel(
-            id: serverId,
-            beneficiaryCode: beneficiaryCode ?? '',
-            name: payload['name']?.toString() ?? '',
-            gender: payload['gender']?.toString(),
-            dob: payload['dob']?.toString(),
-            age: payload['age'] is num
-                ? (payload['age'] as num).toInt()
-                : int.tryParse('${payload['age']}'),
-            mobile: payload['mobile']?.toString(),
-            stateId: payload['state_id'] as int?,
-            districtId: payload['district_id'] as int?,
-            blockId: payload['block_id'] as int?,
-            gramPanchayatId: payload['gram_panchayat_id'] as int?,
-            villageId: payload['village_id'] as int?,
-            villageName: payload['village_name']?.toString(),
-            recordStatus: 'Active',
-            assessmentStatus: 'Registered',
-            registrationDate: payload['registration_date']?.toString(),
-            journeyStage: 1,
-            applicationCount: 0,
-          ),
+          model,
+          fullDetails: fullSyncedDetails,
         );
       } catch (_) {}
 
@@ -369,6 +373,31 @@ class BeneficiarySyncService {
       );
 
       return false;
+    }
+  }
+
+  Future<void> _syncMigratedAlreadyApplied({
+    required int localId,
+    required int serverId,
+    String? oldCode,
+    String? newCode,
+  }) async {
+    try {
+      await _localDao.migrateAlreadyAppliedQueue(
+        localBeneficiaryId: -localId,
+        serverBeneficiaryId: serverId,
+        beneficiaryCode: newCode ?? oldCode,
+      );
+      await StorageService.migrateAppliedSchemesToServerBeneficiary(
+        localBeneficiaryId: -localId,
+        serverBeneficiaryId: serverId,
+        oldBeneficiaryCode: oldCode,
+        newBeneficiaryCode: newCode ?? oldCode,
+      );
+      await (_testEligibleSchemesRepo ?? EligibleSchemesRepository())
+          .syncPendingAlreadyApplied(onlyBeneficiaryId: serverId);
+    } catch (e) {
+      debugPrint('Failed post-registration already-applied sync for $serverId: $e');
     }
   }
 }
