@@ -1,14 +1,19 @@
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:kavach/views/eligible_schemes_screen/scheme_details_screen.dart';
 import '../../core/localization/app_localizations.dart';
+import '../../data/local/app_database.dart';
 import '../../data/models/ beneficiary_model.dart';
 import '../../data/models/eligible_scheme_model.dart';
+import '../../data/models/pending_document_summary.dart';
 import '../../data/services/storage_service.dart';
 import '../../data/services/whatsapp_share_service.dart';
 import '../../viewModels/Eligible_Schemes_ViewModel.dart';
 import '../followup/beneficiary_followup_screen.dart';
 import '../widgets/app_bottom_navigation_bar.dart';
+import 'pending_documents_screen.dart';
 
 class EligibleSchemesScreen extends StatefulWidget {
   final int beneficiaryId;
@@ -44,6 +49,7 @@ class _EligibleSchemesScreenState
   final Set<String> _selectedAppliedCodes = {};
   final Set<String> _serverAppliedCodes = {};
   final Set<String> _genuineCompletedCodes = {};
+  List<Map<String, dynamic>> _uploadedDocs = const [];
 
   Map<String, dynamic> _getBeneficiaryProfile() {
     final Map<String, dynamic> profile = {};
@@ -96,12 +102,70 @@ class _EligibleSchemesScreenState
     _viewModel.addListener(_onChanged);
 
     _loadAppliedPreferences();
+    _loadCachedUploadedDocuments();
 
     // Evaluate eligibility and sync authoritative server Already Applied state.
     _viewModel.checkEligibility(
       widget.beneficiaryId,
       beneficiaryProfile: _getBeneficiaryProfile(),
     );
+  }
+
+  Future<void> _loadCachedUploadedDocuments() async {
+    if (widget.beneficiaryId == 0) return;
+    try {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query(
+        'beneficiary_documents_cache',
+        where: 'beneficiary_id = ?',
+        whereArgs: [widget.beneficiaryId],
+      );
+      final List<Map<String, dynamic>> parsed = [];
+      if (rows.isNotEmpty) {
+        for (final r in rows) {
+          if (r['data'] != null) {
+            try {
+              final d = jsonDecode(r['data'] as String);
+              if (d is Map) {
+                parsed.add(Map<String, dynamic>.from(d));
+                continue;
+              }
+            } catch (_) {}
+          }
+          parsed.add({
+            'id': r['id'],
+            'document_type_id': r['document_type_id'],
+            'code': r['code'],
+            'document_name': r['document_name'],
+            'verification_status': r['verification_status'],
+          });
+        }
+      } else {
+        final legacyRows = await db.query(
+          'geography_cache',
+          where: 'cache_key = ?',
+          whereArgs: ['beneficiary_documents_${widget.beneficiaryId}'],
+          limit: 1,
+        );
+        if (legacyRows.isNotEmpty && legacyRows.first['data'] != null) {
+          final decoded = jsonDecode(legacyRows.first['data'] as String);
+          final items = decoded is Map
+              ? (decoded['items'] ?? decoded['documents'] ?? decoded['data'])
+              : (decoded is List ? decoded : null);
+          if (items is List) {
+            for (final item in items) {
+              if (item is Map) {
+                parsed.add(Map<String, dynamic>.from(item));
+              }
+            }
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _uploadedDocs = parsed;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadAppliedPreferences() async {
@@ -155,10 +219,13 @@ class _EligibleSchemesScreenState
   Widget _buildEmptyState() {
     return RefreshIndicator(
       color: green,
-      onRefresh: () => _viewModel.checkEligibility(
-        widget.beneficiaryId,
-        beneficiaryProfile: _getBeneficiaryProfile(),
-      ),
+      onRefresh: () async {
+        await _loadCachedUploadedDocuments();
+        await _viewModel.checkEligibility(
+          widget.beneficiaryId,
+          beneficiaryProfile: _getBeneficiaryProfile(),
+        );
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(24),
@@ -206,10 +273,13 @@ class _EligibleSchemesScreenState
 
     return RefreshIndicator(
       color: green,
-      onRefresh: () => _viewModel.checkEligibility(
-        widget.beneficiaryId,
-        beneficiaryProfile: _getBeneficiaryProfile(),
-      ),
+      onRefresh: () async {
+        await _loadCachedUploadedDocuments();
+        await _viewModel.checkEligibility(
+          widget.beneficiaryId,
+          beneficiaryProfile: _getBeneficiaryProfile(),
+        );
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -532,12 +602,21 @@ class _EligibleSchemesScreenState
       );
     }
 
+    final pendingDocGroups = PendingDocumentsAggregator.aggregate(
+      schemes: [...eligible, ...potential],
+      uploadedDocuments: _uploadedDocs,
+      beneficiaryProfile: _getBeneficiaryProfile(),
+    );
+
     return RefreshIndicator(
       color: green,
-      onRefresh: () => _viewModel.checkEligibility(
-        widget.beneficiaryId,
-        beneficiaryProfile: _getBeneficiaryProfile(),
-      ),
+      onRefresh: () async {
+        await _loadCachedUploadedDocuments();
+        await _viewModel.checkEligibility(
+          widget.beneficiaryId,
+          beneficiaryProfile: _getBeneficiaryProfile(),
+        );
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
@@ -672,7 +751,14 @@ class _EligibleSchemesScreenState
                     Icons.check_circle_outline,
                   ),
                 ),
-                const SizedBox(width: 10),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Expanded(
                   child: _buildCountCard(
                     context.tr('eligibility.potentially_eligible_badge'),
@@ -680,6 +766,28 @@ class _EligibleSchemesScreenState
                     Icons.pending_actions_outlined,
                     iconColor: const Color(0xFFC78500),
                     textColor: const Color(0xFF996515),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildCountCard(
+                    context.tr('eligibility.documents_pending'),
+                    pendingDocGroups.length,
+                    Icons.description_outlined,
+                    iconColor: const Color(0xFFC78500),
+                    textColor: const Color(0xFF996515),
+                    showChevron: true,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PendingDocumentsScreen(
+                            beneficiaryName: widget.beneficiaryName,
+                            pendingDocuments: pendingDocGroups,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -742,45 +850,65 @@ class _EligibleSchemesScreenState
   }
 
   Widget _buildCountCard(
-      String label,
-      dynamic count,
-      IconData icon, {
-      Color? iconColor,
-      Color? textColor,
-      }) {
+    String label,
+    dynamic count,
+    IconData icon, {
+    Color? iconColor,
+    Color? textColor,
+    VoidCallback? onTap,
+    bool showChevron = false,
+  }) {
     final effectiveIconColor = iconColor ?? green;
     final effectiveTextColor = textColor ?? green;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE1E8E4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: effectiveIconColor, size: 24),
-          const SizedBox(height: 8),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: effectiveTextColor,
-            ),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE1E8E4)),
           ),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.blueGrey,
-              fontSize: 11,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, color: effectiveIconColor, size: 24),
+                  if (showChevron)
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.blueGrey,
+                      size: 18,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: effectiveTextColor,
+                ),
+              ),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.blueGrey,
+                  fontSize: 11,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

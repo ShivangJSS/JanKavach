@@ -350,7 +350,12 @@
     "missing_documents": "Missing Documents",
     "mandatory": "Mandatory",
     "no_available_docs": "No available documents found for this scheme.",
-    "no_missing_docs": "No missing documents found for this scheme."
+    "no_missing_docs": "No missing documents found for this scheme.",
+    "documents_pending": "Documents Pending",
+    "pending_docs_subtitle": "Tap to view affected schemes",
+    "pending_docs_summary": "{count} unique mandatory document(s) pending across matched schemes",
+    "required_for_schemes": "Required in {count} scheme(s)",
+    "no_pending_docs": "No mandatory documents are pending for the matched schemes."
   },
   "followup": {
     "title": "Beneficiary Follow-ups",
